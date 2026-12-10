@@ -33,9 +33,9 @@ type CommentForm struct {
 
 templ discussion(postID int64, username string, threads []CommentThread) {
 	<section id="comments" class="mt-4" aria-labelledby="discussion-heading">
-		<h2 id="discussion-heading" class="h4">Комментарии</h2>
+		<h2 id="discussion-heading" class="h4 discussion-heading mb-3">Комментарии</h2>
 		if username != "" {
-			<div class="card card-body mb-3">
+			<div class="panel mb-3">
 				@commentForm(CommentForm{PostID: postID})
 			</div>
 		} else {
@@ -44,56 +44,58 @@ templ discussion(postID int64, username string, threads []CommentThread) {
 		if len(threads) == 0 {
 			<p class="text-body-secondary">Пока нет комментариев.</p>
 		}
-		<div class="vstack gap-3">
-			for _, thread := range threads {
-				<div class="card card-body">
-					@commentItem(thread.Root, username != "")
-					if username != "" {
-						<details class="mt-2">
-							<summary class="link-dark">Ответить</summary>
-							<div class="mt-2">
-								@commentForm(CommentForm{PostID: postID, ParentID: thread.Root.ID})
+		if len(threads) > 0 {
+			<div class="panel p-0">
+				for _, thread := range threads {
+					<div class="comment-thread">
+						@commentItem(thread.Root, username != "")
+						if username != "" {
+							<details class="mt-2">
+								<summary class="reply-toggle">Ответить</summary>
+								<div class="mt-2">
+									@commentForm(CommentForm{PostID: postID, ParentID: thread.Root.ID})
+								</div>
+							</details>
+						}
+						if len(thread.Replies) > 0 {
+							<div class="comment-replies">
+								for _, reply := range thread.Replies {
+									@commentItem(reply, username != "")
+								}
 							</div>
-						</details>
-					}
-					if len(thread.Replies) > 0 {
-						<div class="vstack gap-3 border-start ps-3 ms-2 ms-sm-4 mt-3">
-							for _, reply := range thread.Replies {
-								@commentItem(reply, username != "")
-							}
-						</div>
-					}
-				</div>
-			}
-		</div>
+						}
+					</div>
+				}
+			</div>
+		}
 	</section>
 }
 
 templ commentItem(comment CommentView, signedIn bool) {
-	<article id={ "comment-" + strconv.FormatInt(comment.ID, 10) }>
-		<p class="small text-body-secondary mb-1">
+	<article class="comment-item" id={ "comment-" + strconv.FormatInt(comment.ID, 10) }>
+		<p class="comment-meta mb-1">
 			@authorLink(comment.Author)
 			<span class="mx-1">·</span>
 			<time datetime={ comment.PublishedAt.Format(time.RFC3339) }>{ comment.PublishedAt.Format("02.01.2006 15:04") }</time>
 		</p>
 		<p class="post-text mb-0">{ comment.Body }</p>
-		@VoteControl(commentAction(comment.ID, "/vote"), comment.Score, comment.ViewerVote, signedIn)
-		if comment.CanEdit {
-			<div class="d-flex flex-wrap gap-2 mt-2">
+		<div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+			@VoteControl(commentAction(comment.ID, "/vote"), comment.Score, comment.ViewerVote, signedIn)
+			if comment.CanEdit {
 				<a class="btn btn-outline-dark btn-sm" href={ templ.URL(commentAction(comment.ID, "/edit")) }>Редактировать</a>
 				<form method="post" action={ templ.URL(commentAction(comment.ID, "/delete")) }>
 					<button class="btn btn-outline-danger btn-sm" type="submit">Удалить</button>
 				</form>
-			</div>
-		}
+			}
+		</div>
 	</article>
 }
 
 templ CommentEditor(username string, form CommentForm) {
-	@layout(commentEditorTitle(form.ID)+" · Greddit", username) {
+	@layout(commentEditorTitle(form.ID)+" · Greddit", username, "/communities") {
 		<a class="link-secondary" href={ postURL(form.PostID, "#comments") }>К обсуждению</a>
-		<h1 class="h2 mt-3 mb-4">{ commentEditorTitle(form.ID) }</h1>
-		<div class="card card-body">
+		<h1 class="page-title mt-3 mb-4">{ commentEditorTitle(form.ID) }</h1>
+		<div class="panel form-panel">
 			@commentForm(form)
 		</div>
 	}

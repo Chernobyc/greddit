@@ -1,6 +1,6 @@
 package pages
 
-templ layout(title, username string) {
+templ layout(title, username, activeSection string) {
 	<!DOCTYPE html>
 	<html lang="ru">
 		<head>
@@ -12,33 +12,66 @@ templ layout(title, username string) {
 			<script src="/static/htmx.min.js" defer></script>
 		</head>
 		<body>
-			<header class="bg-white border-bottom">
-				<nav class="container d-flex flex-wrap gap-3 align-items-center py-3" aria-label="Основная навигация">
-					<a class="brand fw-bold fs-4 text-decoration-none" href="/">Greddit</a>
-					<a class="link-dark" href="/communities">Сообщества</a>
-					if username != "" {
-						<a class="link-dark" href="/subscriptions">Подписки</a>
-					}
-					<div class="ms-sm-auto d-flex flex-wrap gap-2 align-items-center">
+			<a class="visually-hidden-focusable skip-link" href="#main">К содержимому</a>
+			<header class="site-header">
+				<div class="site-frame site-header-inner">
+					<a class="brand" href="/">
+						<span class="brand-mark" aria-hidden="true">g</span>
+						Greddit
+					</a>
+					<nav class="account-nav" aria-label="Аккаунт">
 						if username == "" {
 							<a class="btn btn-outline-dark btn-sm" href="/login">Войти</a>
-							<a class="small link-dark" href="/register">Зарегистрироваться</a>
+							<a class="btn btn-dark btn-sm" href="/register">Зарегистрироваться</a>
 						} else {
-							@authorLink(username)
+							<a class="account-profile" href={ templ.URL("/u/" + username) }>
+								<span class="account-avatar" aria-hidden="true">u/</span>
+								<span>u/{ username }</span>
+							</a>
 							<form method="post" action="/logout">
 								<button type="submit" class="btn btn-outline-dark btn-sm">Выйти</button>
 							</form>
 						}
-					</div>
-				</nav>
+					</nav>
+				</div>
 			</header>
-			<main class="container content py-4 py-sm-5">
-				{ children... }
-			</main>
+			<div class="site-frame site-shell">
+				<aside class="site-sidebar">
+					<nav class="section-nav" aria-label="Основная навигация">
+						@sectionLink("/", "⌂", "Главная", activeSection == "/")
+						@sectionLink("/communities", "#", "Сообщества", activeSection == "/communities")
+						if username != "" {
+							@sectionLink("/subscriptions", "≡", "Подписки", activeSection == "/subscriptions")
+						}
+					</nav>
+					if username != "" && activeSection != "/communities" {
+						<a class="sidebar-create" href="/communities/new">
+							<span class="nav-icon" aria-hidden="true">+</span>
+							Создать сообщество
+						</a>
+					}
+				</aside>
+				<main id="main" class="content" tabindex="-1">
+					{ children... }
+				</main>
+			</div>
 		</body>
 	</html>
 }
 
+templ sectionLink(path, icon, label string, active bool) {
+	<a
+		class="section-link"
+		href={ templ.URL(path) }
+		if active {
+			aria-current="page"
+		}
+	>
+		<span class="nav-icon" aria-hidden="true">{ icon }</span>
+		{ label }
+	</a>
+}
+
 templ authorLink(username string) {
-	<a class="small link-dark" href={ templ.URL("/u/" + username) }>u/{ username }</a>
+	<a class="author-link" href={ templ.URL("/u/" + username) }>u/{ username }</a>
 }

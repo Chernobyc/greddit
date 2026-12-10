@@ -4,15 +4,15 @@ import "strconv"
 
 templ VoteControl(action string, score int64, current int16, signedIn bool) {
 	if signedIn {
-		<form class="mt-2" method="post" action={ templ.URL(action) } hx-post={ action } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find fieldset">
-			<fieldset class="d-flex gap-1 align-items-center" aria-label="Голосование">
+		<form method="post" action={ templ.URL(action) } hx-post={ action } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find fieldset">
+			<fieldset class="vote-control" aria-label="Голосование">
 				@voteButton(current, 1, "↑", "Голос за")
-				<output class="mx-1 small fw-semibold" aria-label="Рейтинг">{ strconv.FormatInt(score, 10) }</output>
+				<output aria-label="Рейтинг">{ strconv.FormatInt(score, 10) }</output>
 				@voteButton(current, -1, "↓", "Голос против")
 			</fieldset>
 		</form>
 	} else {
-		<p class="text-body-secondary small mt-2 mb-0">Рейтинг: { strconv.FormatInt(score, 10) }</p>
+		<div class="vote-control vote-display"><span aria-hidden="true">↑</span><span class="vote-score"><span class="visually-hidden">Рейтинг: </span>{ strconv.FormatInt(score, 10) }</span></div>
 	}
 }
 
@@ -21,7 +21,8 @@ templ voteButton(current, direction int16, icon, label string) {
 		type="submit"
 		name="value"
 		value={ voteValue(current, direction) }
-		class={ "btn btn-sm", templ.KV("btn-dark", current == direction), templ.KV("btn-outline-dark", current != direction) }
+		class="vote-button"
+		data-direction={ strconv.FormatInt(int64(direction), 10) }
 		aria-label={ label }
 		aria-pressed={ strconv.FormatBool(current == direction) }
 	>{ icon }</button>
