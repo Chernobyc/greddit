@@ -15,6 +15,36 @@ services:
       timeout: 2s
       retries: 15
 
+  migrate:
+    image: ${COMPOSE_PROJECT_NAME:-greddit}-app
+    profiles: [app]
+    build: .
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: &local-dsn postgres://greddit:greddit_local@db:5432/greddit?sslmode=disable
+    command: ["goose", "-dir", "/app/migrations", "up"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    image: ${COMPOSE_PROJECT_NAME:-greddit}-app
+    pull_policy: never
+    profiles: [app]
+    environment:
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: *local-dsn
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
   schema-docs:
     image: schemaspy/schemaspy:7.0.2
     profiles: [docs]

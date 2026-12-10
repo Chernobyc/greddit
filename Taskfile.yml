@@ -7,6 +7,7 @@ tasks:
     cmds:
       - test -f .env || cp .env.example .env
       - go mod download
+      - go install github.com/air-verse/air@v1.65.3
       - go install github.com/a-h/templ/cmd/templ@v0.3.1118
       - go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
       - go install -tags='no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' github.com/pressly/goose/v3/cmd/goose@v3.27.0
@@ -30,6 +31,16 @@ tasks:
       - sqlc generate
       - templ generate
 
+  dev:
+    cmds:
+      - air -c .air.toml
+
+  seed:
+    requires:
+      vars: [DATABASE_URL]
+    cmds:
+      - go run ./cmd/seed --local-demo
+
   run:
     cmds:
       - go run ./cmd/server
@@ -48,11 +59,7 @@ tasks:
 
   docs:
     cmds:
-      - |
-        packages=$(go list ./internal/...) || exit 1
-        for package in $packages; do
-          go doc -all "$package" || exit 1
-        done
+      - go run golang.org/x/pkgsite/cmd/pkgsite@v0.5.1-0.20260922211447-576a1856caef -http=127.0.0.1:6060 .
 
   docs:schema:
     cmds:

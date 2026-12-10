@@ -1,0 +1,16 @@
+root = "."
+tmp_dir = ".bin/air-build"
+
+[build]
+cmd = "task generate && go build -o ./.bin/air-build/greddit ./cmd/server"
+entrypoint = ["./.bin/air-build/greddit"]
+include_ext = ["go", "templ", "sql", "css", "js"]
+exclude_dir = [".git", ".bin", "tmp", "docs", "internal/database/sqlc"]
+exclude_regex = ['_templ\.go$']
+exclude_unchanged = true
+delay = 400
+send_interrupt = true
+kill_delay = "1s"
+
+[misc]
+clean_on_exit = true

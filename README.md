@@ -2,7 +2,18 @@
 
 Greddit is an educational web application built with Go, Echo, and templ for server-side rendering. It stores data in PostgreSQL and uses sqlc to generate the Go code for database queries.
 
-## Run locally
+## Run with Docker Compose
+
+Install Docker with the Compose plugin, then run:
+
+```sh
+docker compose --profile app up --build --wait
+docker compose --profile app run --rm --no-deps app greddit-seed --local-demo
+```
+
+Open <http://localhost:8080>. Compose starts PostgreSQL, runs the Goose migrations, and starts the web app. Both published ports bind to the loopback interface. Run `docker compose --profile app down` to stop the stack and keep its database volume.
+
+## Develop locally
 
 Install Go 1.26, Docker Compose, and Task v3. Ensure that the Go binary directory is on your `PATH`. This is `GOBIN` when set and usually `$(go env GOPATH)/bin` otherwise.
 
@@ -10,23 +21,45 @@ Install Go 1.26, Docker Compose, and Task v3. Ensure that the Go binary director
 task setup
 task db:up
 task migrate
-task run
+task seed
+task dev
 ```
 
-Open <http://localhost:8080>. By default, the application and the published PostgreSQL port are both accessible through the loopback interface.
+`task setup` creates `.env` from the example when needed and installs the pinned CLI tools. `task dev` uses Air to generate and rebuild after changes to Go, templ, SQL, or bundled web assets. Apply migrations with `task migrate` and refresh the browser to see the rebuilt assets.
 
-Run `task generate` after changing SQL queries, migrations, or templates to refresh the generated Go files. Use `task test` to run the tests, `task build` to build `.bin/greddit`, and `task db:down` to stop PostgreSQL while keeping its data.
+Use `task run` to run the server once, `task generate` to refresh generated files, `task build` to build `.bin/greddit`, and `task db:down` to stop PostgreSQL while keeping its data.
 
-## Accounts and integration tests
+## Demo accounts
 
-Register at `/register`, then sign in at `/login`. You can sign out from the navigation bar. Open the community directory to create a community, then open its page to publish a text post. Posts appear in the community and global feeds. Sign in to vote on posts and subscribe to communities. The subscriptions feed shows posts from communities you follow. Each feed can be sorted by publication time or score. Open a post to read its discussion. Signed-in users can comment, reply to a top-level comment, and vote on posts and comments. When an author deletes a comment, its replies move to the top level. Select a username to see the author's public profile and posts. Votes and subscriptions update in place with HTMX, and both actions also work through regular form submissions.
+| Username | Password |
+| --- | --- |
+| `demo_alice` | `greddit-demo` |
+| `demo_bob` | `greddit-demo` |
 
-Run `task test:integration` with Docker running to test accounts, communities, posts, votes, subscriptions, discussions, and profiles. Testcontainers starts a temporary PostgreSQL instance and Goose applies the project migrations.
+Open `/r/demo_golang` as a guest to read the Go discussion. Sign in as Bob and open `/subscriptions` to find the same post, then change a vote or reply. Open Alice's username to see her profile. The demo also includes a second community so the global feed and subscriptions feed show different posts.
 
-## Generated documentation
+The seeder accepts the local Compose database credentials and requires the `--local-demo` flag. It creates the demo set in a transaction. Repeating the command keeps the existing set. A conflicting username or community name rolls back the seed operation.
 
-- Run `task docs` to print the internal package reference from the current checkout. For one package, run `go doc -all ./internal/auth`.
-- Run `task db:up`, `task migrate`, and `task docs:schema` to generate the PostgreSQL reference and ER diagram with SchemaSpy. Open `docs/schema/index.html`. The report reads the local Compose database and is ignored by Git.
+## HTTP routes
+
+| Method | Path | Access |
+| --- | --- | --- |
+| GET | `/`, `/communities`, `/r/:slug`, `/posts/:id`, `/u/:username` | Public |
+| GET / POST | `/register`, `/login` | Public |
+| POST | `/logout` | Signed in |
+| GET | `/subscriptions`, `/communities/new`, `/r/:slug/posts/new` | Signed in |
+| POST | `/communities`, `/r/:slug/posts`, `/r/:slug/subscribe`, `/r/:slug/unsubscribe` | Signed in |
+| POST | `/posts/:id/vote`, `/posts/:id/comments`, `/comments/:id/vote` | Signed in |
+| GET / POST | `/posts/:id/edit`, `/posts/:id/delete`, `/comments/:id/edit` | Author |
+| POST | `/comments/:id/delete` | Author |
+
+Feed pages accept `page` and `sort` query parameters. `sort=new` orders by publication time and `sort=top` orders by score. Votes and subscriptions update in place with HTMX and also work through regular form submissions. When an author deletes a comment, its replies move to the top level.
+
+## Tests and generated documentation
+
+- Run `task test` for Go tests and `task test:integration` for HTTP scenarios against a temporary PostgreSQL container. The integration suite applies the project migrations.
+- Run `task docs` and open <http://127.0.0.1:6060/github.com/Chernobyc/greddit/internal/auth> to browse the local Go package documentation. Use `go doc -all ./internal/auth` for a terminal view.
+- Run `task docs:schema` after migrating the local Compose database. Open `docs/schema/index.html` for the PostgreSQL reference and ER diagram. Git ignores the generated report.
 
 ## Development plan
 
