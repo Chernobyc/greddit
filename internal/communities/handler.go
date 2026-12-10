@@ -12,7 +12,7 @@ import (
 	"github.com/Chernobyc/greddit/web/views/pages"
 )
 
-// RegisterRoutes adds the community directory and creation form to Echo.
+// RegisterRoutes adds the community directory, creation form, and subscription actions.
 func RegisterRoutes(e *echo.Echo, service *Service) {
 	e.GET("/communities", func(c *echo.Context) error {
 		communities, err := service.List(c.Request().Context())
@@ -31,6 +31,12 @@ func RegisterRoutes(e *echo.Echo, service *Service) {
 	e.POST("/communities", func(c *echo.Context) error {
 		return createCommunity(c, service)
 	}, auth.RequireUser, middleware.BodyLimit(16*1024))
+	e.POST("/r/:slug/subscribe", func(c *echo.Context) error {
+		return setSubscription(c, service, true)
+	}, auth.RequireUser)
+	e.POST("/r/:slug/unsubscribe", func(c *echo.Context) error {
+		return setSubscription(c, service, false)
+	}, auth.RequireUser)
 }
 
 func createCommunity(c *echo.Context, service *Service) error {
@@ -56,4 +62,19 @@ func createCommunity(c *echo.Context, service *Service) error {
 		return err
 	}
 	return webhttp.Render(c, http.StatusUnprocessableEntity, pages.NewCommunity(user.Username, form))
+}
+
+func setSubscription(c *echo.Context, service *Service, wantSubscribed bool) error {
+	slug := c.Param("slug")
+	err := service.SetSubscription(c.Request().Context(), slug, auth.CurrentUser(c).ID, wantSubscribed)
+	if errors.Is(err, ErrNotFound) {
+		return echo.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if webhttp.IsHTMX(c) {
+		return webhttp.Render(c, http.StatusOK, pages.SubscribeButton(slug, wantSubscribed))
+	}
+	return c.Redirect(http.StatusSeeOther, "/r/"+slug)
 }

@@ -25,10 +25,12 @@ func RegisterRoutes(e *echo.Echo, service *Service, communityService *communitie
 	formLimit := middleware.BodyLimit(128 * 1024)
 
 	e.GET("/", h.feed)
+	e.GET("/subscriptions", h.feed, auth.RequireUser)
 	e.GET("/r/:slug", h.feed)
 	e.GET("/r/:slug/posts/new", h.newPost, auth.RequireUser)
 	e.POST("/r/:slug/posts", h.createPost, auth.RequireUser, formLimit)
 	e.GET("/posts/:id", h.showPost)
+	e.POST("/posts/:id/vote", h.vote, auth.RequireUser, middleware.BodyLimit(1024))
 	e.GET("/posts/:id/edit", h.editPost, auth.RequireUser)
 	e.POST("/posts/:id/edit", h.updatePost, auth.RequireUser, formLimit)
 	e.GET("/posts/:id/delete", h.confirmDelete, auth.RequireUser)
@@ -37,44 +39,63 @@ func RegisterRoutes(e *echo.Echo, service *Service, communityService *communitie
 
 func (h *handler) feed(c *echo.Context) error {
 	ctx := c.Request().Context()
-	var communityID int64
+	user := auth.CurrentUser(c)
+	filter := FeedFilter{ViewerID: user.ID, Page: 1}
 	data := pages.FeedPage{
-		Username: auth.CurrentUser(c).Username,
-		Heading:  "Новые публикации",
+		Username: user.Username,
+		Heading:  "Публикации",
 		Path:     "/",
+	}
+	if c.Request().URL.Path == "/subscriptions" {
+		filter.SubscriptionsOnly = true
+		data.Heading, data.Path = "Лента подписок", "/subscriptions"
 	}
 	if slug := c.Param("slug"); slug != "" {
 		community, err := h.communities.Get(ctx, slug)
 		if err != nil {
 			return httpError(err)
 		}
-		communityID = community.ID
+		filter.CommunityID = community.ID
 		data.Heading = "r/" + community.Slug
 		data.Path = "/r/" + community.Slug
 		data.Community = &pages.CommunityPage{
 			Slug: community.Slug, Description: community.Description, Creator: community.Creator,
 		}
+		if user.ID != 0 {
+			data.Community.Subscribed, err = h.communities.IsSubscribed(ctx, user.ID, community.ID)
+			if err != nil {
+				return err
+			}
+		}
 	}
 
-	page := int64(1)
+	switch c.QueryParam("sort") {
+	case "", "new":
+		data.Sort = "new"
+	case "top":
+		data.Sort = "top"
+		filter.SortByScore = true
+	default:
+		return echo.ErrBadRequest
+	}
 	if input := c.QueryParam("page"); input != "" {
 		var err error
-		page, err = strconv.ParseInt(input, 10, 32)
-		if err != nil || page < 1 {
+		filter.Page, err = strconv.ParseInt(input, 10, 32)
+		if err != nil || filter.Page < 1 {
 			return echo.ErrBadRequest
 		}
 	}
-	rows, hasNext, err := h.posts.List(ctx, communityID, page)
+	rows, hasNext, err := h.posts.List(ctx, filter)
 	if err != nil {
 		return err
 	}
 	for _, row := range rows {
 		data.Posts = append(data.Posts, pages.PostSummary{
 			ID: row.ID, Title: row.Title, Author: row.Author, Community: row.CommunitySlug,
-			PublishedAt: row.CreatedAt.Time,
+			PublishedAt: row.CreatedAt.Time, Score: row.Score, ViewerVote: row.ViewerVote,
 		})
 	}
-	data.Page = page
+	data.Page = filter.Page
 	data.HasNext = hasNext
 	return webhttp.Render(c, http.StatusOK, pages.Feed(data))
 }
@@ -117,10 +138,14 @@ func (h *handler) showPost(c *echo.Context) error {
 		return httpError(err)
 	}
 	user := auth.CurrentUser(c)
+	vote, err := h.posts.GetVote(c.Request().Context(), id, user.ID)
+	if err != nil {
+		return httpError(err)
+	}
 	return webhttp.Render(c, http.StatusOK, pages.SinglePost(user.Username, pages.PostPage{
 		PostSummary: pages.PostSummary{
 			ID: row.Post.ID, Title: row.Post.Title, Community: row.CommunitySlug, Author: row.Author,
-			PublishedAt: row.Post.CreatedAt.Time,
+			PublishedAt: row.Post.CreatedAt.Time, Score: vote.Score, ViewerVote: vote.ViewerVote,
 		},
 		Body: row.Post.Body, CanEdit: row.Post.AuthorID == user.ID && user.Username != "",
 	}))

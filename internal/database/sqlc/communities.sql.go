@@ -54,6 +54,24 @@ func (q *Queries) GetCommunity(ctx context.Context, slug string) (GetCommunityRo
 	return i, err
 }
 
+const isSubscribed = `-- name: IsSubscribed :one
+SELECT EXISTS (
+    SELECT 1 FROM subscriptions WHERE user_id = $1 AND community_id = $2
+)
+`
+
+type IsSubscribedParams struct {
+	UserID      int64
+	CommunityID int64
+}
+
+func (q *Queries) IsSubscribed(ctx context.Context, arg IsSubscribedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isSubscribed, arg.UserID, arg.CommunityID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listCommunities = `-- name: ListCommunities :many
 SELECT slug, description FROM communities ORDER BY slug
 `
@@ -81,4 +99,33 @@ func (q *Queries) ListCommunities(ctx context.Context) ([]ListCommunitiesRow, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const subscribe = `-- name: Subscribe :exec
+INSERT INTO subscriptions (user_id, community_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type SubscribeParams struct {
+	UserID      int64
+	CommunityID int64
+}
+
+func (q *Queries) Subscribe(ctx context.Context, arg SubscribeParams) error {
+	_, err := q.db.Exec(ctx, subscribe, arg.UserID, arg.CommunityID)
+	return err
+}
+
+const unsubscribe = `-- name: Unsubscribe :exec
+DELETE FROM subscriptions WHERE user_id = $1 AND community_id = $2
+`
+
+type UnsubscribeParams struct {
+	UserID      int64
+	CommunityID int64
+}
+
+func (q *Queries) Unsubscribe(ctx context.Context, arg UnsubscribeParams) error {
+	_, err := q.db.Exec(ctx, unsubscribe, arg.UserID, arg.CommunityID)
+	return err
 }

@@ -54,10 +54,15 @@ func CurrentUser(c *echo.Context) User {
 	return user
 }
 
-// RequireUser redirects guests to the login page. Apply it after LoadUser.
+// RequireUser redirects guests to the login page, including for HTMX requests.
+// Apply it after LoadUser.
 func RequireUser(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		if CurrentUser(c).Username == "" {
+			if webhttp.IsHTMX(c) {
+				c.Response().Header().Set("HX-Redirect", "/login")
+				return c.NoContent(http.StatusOK)
+			}
 			return c.Redirect(http.StatusSeeOther, "/login")
 		}
 		return next(c)

@@ -19,9 +19,9 @@ Run `task generate` after changing SQL queries, migrations, or templates to refr
 
 ## Accounts and integration tests
 
-Register at `/register`, then sign in at `/login`. You can sign out from the navigation bar. Open the community directory to create a community, then open its page to publish a text post. A post appears in its community feed and the global feed, both in newest-first order.
+Register at `/register`, then sign in at `/login`. You can sign out from the navigation bar. Open the community directory to create a community, then open its page to publish a text post. Posts appear in the community and global feeds. Sign in to vote on posts and subscribe to communities. The subscriptions feed shows posts from communities you follow. Each feed can be sorted by publication time or score. Votes and subscriptions update in place with HTMX, and both actions also work through regular form submissions.
 
-Run `task test:integration` with Docker running to test account, community, and publication flows. Testcontainers starts a temporary PostgreSQL instance and Goose applies the project migrations.
+Run `task test:integration` with Docker running to test accounts, communities, posts, votes, and subscriptions. Testcontainers starts a temporary PostgreSQL instance and Goose applies the project migrations.
 
 ## Generated documentation
 

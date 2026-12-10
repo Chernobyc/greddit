@@ -9,12 +9,16 @@ templ layout(title, username string) {
 			<title>{ title }</title>
 			<link rel="stylesheet" href="/static/bootstrap.min.css"/>
 			<link rel="stylesheet" href="/static/greddit.css"/>
+			<script src="/static/htmx.min.js" defer></script>
 		</head>
 		<body>
 			<header class="bg-white border-bottom">
 				<nav class="container d-flex flex-wrap gap-3 align-items-center py-3" aria-label="Основная навигация">
 					<a class="brand fw-bold fs-4 text-decoration-none" href="/">Greddit</a>
 					<a class="link-dark" href="/communities">Сообщества</a>
+					if username != "" {
+						<a class="link-dark" href="/subscriptions">Подписки</a>
+					}
 					<div class="ms-sm-auto d-flex flex-wrap gap-2 align-items-center">
 						if username == "" {
 							<a class="btn btn-outline-dark btn-sm" href="/login">Войти</a>

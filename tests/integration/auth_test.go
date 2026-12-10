@@ -82,7 +82,7 @@ func TestAccountLifecycle(t *testing.T) {
 	expectResponse(t, send(http.MethodPost, "/logout", nil, cookie, false), http.StatusSeeOther, "/login")
 }
 
-type browser func(method, path string, form url.Values, cookie *http.Cookie, crossSite bool) *httptest.ResponseRecorder
+type browser func(method, path string, form url.Values, cookie *http.Cookie, crossSite bool, headers ...http.Header) *httptest.ResponseRecorder
 
 func testBrowser(t *testing.T, pool *pgxpool.Pool) browser {
 	t.Helper()
@@ -90,7 +90,7 @@ func testBrowser(t *testing.T, pool *pgxpool.Pool) browser {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return func(method, path string, form url.Values, cookie *http.Cookie, crossSite bool) *httptest.ResponseRecorder {
+	return func(method, path string, form url.Values, cookie *http.Cookie, crossSite bool, headers ...http.Header) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, "http://localhost:8080"+path, strings.NewReader(form.Encode()))
 		if form != nil {
@@ -102,6 +102,11 @@ func testBrowser(t *testing.T, pool *pgxpool.Pool) browser {
 		req.Header.Set("Sec-Fetch-Site", "same-origin")
 		if crossSite {
 			req.Header.Set("Sec-Fetch-Site", "cross-site")
+		}
+		for _, header := range headers {
+			for key, values := range header {
+				req.Header[http.CanonicalHeaderKey(key)] = values
+			}
 		}
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)

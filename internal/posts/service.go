@@ -33,12 +33,24 @@ func NewService(queries *sqlc.Queries) *Service {
 	return &Service{queries: queries}
 }
 
-// List loads a page in newest-first order. A zero community ID selects the global feed.
-func (s *Service) List(ctx context.Context, communityID, page int64) ([]sqlc.ListPostsRow, bool, error) {
+// FeedFilter determines which posts a page contains and how they are ordered.
+type FeedFilter struct {
+	ViewerID          int64
+	CommunityID       int64
+	Page              int64
+	SubscriptionsOnly bool
+	SortByScore       bool
+}
+
+// List loads a page and reports whether more posts are available.
+func (s *Service) List(ctx context.Context, filter FeedFilter) ([]sqlc.ListPostsRow, bool, error) {
 	rows, err := s.queries.ListPosts(ctx, sqlc.ListPostsParams{
-		CommunityID: pgtype.Int8{Int64: communityID, Valid: communityID != 0},
-		PageOffset:  (page - 1) * pageSize,
-		PageSize:    pageSize + 1,
+		ViewerID:          filter.ViewerID,
+		CommunityID:       pgtype.Int8{Int64: filter.CommunityID, Valid: filter.CommunityID != 0},
+		SubscriptionsOnly: filter.SubscriptionsOnly,
+		SortByScore:       filter.SortByScore,
+		PageOffset:        (filter.Page - 1) * pageSize,
+		PageSize:          pageSize + 1,
 	})
 	if len(rows) > pageSize {
 		return rows[:pageSize], true, err

@@ -10,9 +10,10 @@ type CommunityPage struct {
 	Slug        string
 	Description string
 	Creator     string
+	Subscribed  bool
 }
 
-// FeedPage contains one page of the global or community feed.
+// FeedPage contains one page of the global, community, or subscriptions feed.
 type FeedPage struct {
 	Username  string
 	Heading   string
@@ -21,6 +22,7 @@ type FeedPage struct {
 	Posts     []PostSummary
 	Page      int64
 	HasNext   bool
+	Sort      string
 }
 
 // PostSummary contains the public fields used in feeds and post headers.
@@ -30,6 +32,8 @@ type PostSummary struct {
 	Community   string
 	Author      string
 	PublishedAt time.Time
+	Score       int64
+	ViewerVote  int16
 }
 
 // PostPage contains the full text and available author actions.
@@ -62,12 +66,23 @@ templ Feed(data FeedPage) {
 				}
 			</div>
 			if data.Community != nil && data.Username != "" {
-				<a class="btn btn-dark" href={ templ.URL(data.Path + "/posts/new") }>Создать пост</a>
+				<div class="d-flex flex-wrap gap-2">
+					@SubscribeButton(data.Community.Slug, data.Community.Subscribed)
+					<a class="btn btn-dark" href={ templ.URL(data.Path + "/posts/new") }>Создать пост</a>
+				</div>
 			}
 		</div>
+		<nav class="d-flex gap-2 mb-3" aria-label="Сортировка публикаций">
+			<a class={ "btn btn-sm", templ.KV("btn-dark", data.Sort == "new"), templ.KV("btn-outline-dark", data.Sort != "new") } href={ templ.URL(data.Path) }>Новые</a>
+			<a class={ "btn btn-sm", templ.KV("btn-dark", data.Sort == "top"), templ.KV("btn-outline-dark", data.Sort != "top") } href={ templ.URL(data.Path + "?sort=top") }>Лучшие</a>
+		</nav>
 		if len(data.Posts) == 0 {
 			if data.Page == 1 {
-				<p class="text-body-secondary">Пока нет публикаций.</p>
+				if data.Path == "/subscriptions" {
+					<p class="text-body-secondary">В ленте подписок пока нет публикаций.</p>
+				} else {
+					<p class="text-body-secondary">Пока нет публикаций.</p>
+				}
 				if data.Community == nil {
 					<a href="/communities">Открыть список сообществ</a>
 				}
@@ -82,6 +97,7 @@ templ Feed(data FeedPage) {
 						<h2 class="h5 mb-0">
 							<a class="link-dark text-break" href={ postURL(post.ID, "") }>{ post.Title }</a>
 						</h2>
+						@VoteControl(post.ID, post.Score, post.ViewerVote, data.Username != "")
 					</article>
 				}
 			</div>
@@ -89,11 +105,11 @@ templ Feed(data FeedPage) {
 		if data.Page > 1 || data.HasNext {
 			<nav class="d-flex justify-content-between align-items-center gap-2 mt-4" aria-label="Страницы ленты">
 				if data.Page > 1 {
-					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Page-1) }>Назад</a>
+					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Sort, data.Page-1) }>Назад</a>
 				}
 				<span class="small text-body-secondary">Страница { strconv.FormatInt(data.Page, 10) }</span>
 				if data.HasNext {
-					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Page+1) }>Дальше</a>
+					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Sort, data.Page+1) }>Дальше</a>
 				}
 			</nav>
 		}
@@ -106,6 +122,7 @@ templ SinglePost(username string, post PostPage) {
 			@postMetadata(post.PostSummary)
 			<h1 class="h2 text-break">{ post.Title }</h1>
 			<p class="post-text mb-0">{ post.Body }</p>
+			@VoteControl(post.ID, post.Score, post.ViewerVote, username != "")
 			if post.CanEdit {
 				<div class="d-flex flex-wrap gap-2 mt-4">
 					<a class="btn btn-outline-dark btn-sm" href={ postURL(post.ID, "/edit") }>Редактировать</a>
@@ -167,8 +184,12 @@ templ ConfirmPostDeletion(username string, form PostForm) {
 	}
 }
 
-func feedURL(path string, page int64) templ.SafeURL {
-	return templ.URL(path + "?page=" + strconv.FormatInt(page, 10))
+func feedURL(path, sort string, page int64) templ.SafeURL {
+	query := "?page=" + strconv.FormatInt(page, 10)
+	if sort == "top" {
+		query += "&sort=top"
+	}
+	return templ.URL(path + query)
 }
 
 func postURL(id int64, suffix string) templ.SafeURL {

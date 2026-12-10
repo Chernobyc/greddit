@@ -26,10 +26,21 @@ type Post struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type PostVote struct {
+	PostID int64
+	UserID int64
+	Value  int16
+}
+
 type Session struct {
 	TokenHash []byte
 	UserID    int64
 	ExpiresAt pgtype.Timestamptz
+}
+
+type Subscription struct {
+	UserID      int64
+	CommunityID int64
 }
 
 type User struct {

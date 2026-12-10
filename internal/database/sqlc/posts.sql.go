@@ -87,19 +87,34 @@ func (q *Queries) GetPost(ctx context.Context, id int64) (GetPostRow, error) {
 }
 
 const listPosts = `-- name: ListPosts :many
-SELECT posts.id, posts.title, posts.created_at, communities.slug AS community_slug, users.username AS author
+SELECT posts.id, posts.title, posts.created_at, communities.slug AS community_slug,
+       users.username AS author, votes.score, votes.viewer_vote
 FROM posts
 JOIN communities ON communities.id = posts.community_id
 JOIN users ON users.id = posts.author_id
-WHERE $1::bigint IS NULL OR posts.community_id = $1
-ORDER BY posts.created_at DESC, posts.id DESC
-LIMIT $3 OFFSET $2::bigint
+CROSS JOIN LATERAL (
+    SELECT COALESCE(SUM(post_votes.value), 0)::bigint AS score,
+           COALESCE(MAX(post_votes.value) FILTER (WHERE post_votes.user_id = $1), 0)::smallint AS viewer_vote
+    FROM post_votes
+    WHERE post_votes.post_id = posts.id
+) AS votes
+WHERE ($2::bigint IS NULL OR posts.community_id = $2)
+  AND (NOT $3::boolean OR EXISTS (
+      SELECT 1 FROM subscriptions
+      WHERE subscriptions.user_id = $1 AND subscriptions.community_id = posts.community_id
+  ))
+ORDER BY CASE WHEN $4::boolean THEN votes.score END DESC,
+         posts.created_at DESC, posts.id DESC
+LIMIT $6 OFFSET $5::bigint
 `
 
 type ListPostsParams struct {
-	CommunityID pgtype.Int8
-	PageOffset  int64
-	PageSize    int32
+	ViewerID          int64
+	CommunityID       pgtype.Int8
+	SubscriptionsOnly bool
+	SortByScore       bool
+	PageOffset        int64
+	PageSize          int32
 }
 
 type ListPostsRow struct {
@@ -108,10 +123,19 @@ type ListPostsRow struct {
 	CreatedAt     pgtype.Timestamptz
 	CommunitySlug string
 	Author        string
+	Score         int64
+	ViewerVote    int16
 }
 
 func (q *Queries) ListPosts(ctx context.Context, arg ListPostsParams) ([]ListPostsRow, error) {
-	rows, err := q.db.Query(ctx, listPosts, arg.CommunityID, arg.PageOffset, arg.PageSize)
+	rows, err := q.db.Query(ctx, listPosts,
+		arg.ViewerID,
+		arg.CommunityID,
+		arg.SubscriptionsOnly,
+		arg.SortByScore,
+		arg.PageOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -125,6 +149,8 @@ func (q *Queries) ListPosts(ctx context.Context, arg ListPostsParams) ([]ListPos
 			&i.CreatedAt,
 			&i.CommunitySlug,
 			&i.Author,
+			&i.Score,
+			&i.ViewerVote,
 		); err != nil {
 			return nil, err
 		}

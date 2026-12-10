@@ -70,3 +70,20 @@ func (s *Service) Create(ctx context.Context, slug, description string, creatorI
 	}
 	return nil
 }
+
+// IsSubscribed reports whether the user follows the given community.
+func (s *Service) IsSubscribed(ctx context.Context, userID, communityID int64) (bool, error) {
+	return s.queries.IsSubscribed(ctx, sqlc.IsSubscribedParams{UserID: userID, CommunityID: communityID})
+}
+
+// SetSubscription applies the requested subscription state.
+func (s *Service) SetSubscription(ctx context.Context, slug string, userID int64, wantSubscribed bool) error {
+	community, err := s.Get(ctx, slug)
+	if err != nil {
+		return err
+	}
+	if wantSubscribed {
+		return s.queries.Subscribe(ctx, sqlc.SubscribeParams{UserID: userID, CommunityID: community.ID})
+	}
+	return s.queries.Unsubscribe(ctx, sqlc.UnsubscribeParams{UserID: userID, CommunityID: community.ID})
+}
