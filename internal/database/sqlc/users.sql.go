@@ -19,3 +19,37 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 	err := row.Scan(&count)
 	return count, err
 }
+
+const createUser = `-- name: CreateUser :execrows
+INSERT INTO users (username, password_hash) VALUES ($1, $2)
+ON CONFLICT (username) DO NOTHING
+`
+
+type CreateUserParams struct {
+	Username     string
+	PasswordHash string
+}
+
+func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (int64, error) {
+	result, err := q.db.Exec(ctx, createUser, arg.Username, arg.PasswordHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getUserByUsername = `-- name: GetUserByUsername :one
+SELECT id, password_hash FROM users WHERE username = $1
+`
+
+type GetUserByUsernameRow struct {
+	ID           int64
+	PasswordHash string
+}
+
+func (q *Queries) GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error) {
+	row := q.db.QueryRow(ctx, getUserByUsername, username)
+	var i GetUserByUsernameRow
+	err := row.Scan(&i.ID, &i.PasswordHash)
+	return i, err
+}

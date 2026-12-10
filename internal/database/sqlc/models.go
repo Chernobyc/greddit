@@ -8,6 +8,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Session struct {
+	TokenHash []byte
+	UserID    int64
+	ExpiresAt pgtype.Timestamptz
+}
+
 type User struct {
 	ID           int64
 	Username     string

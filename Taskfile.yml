@@ -41,3 +41,20 @@ tasks:
   build:
     cmds:
       - go build -o .bin/greddit ./cmd/server
+
+  test:integration:
+    cmds:
+      - go test -tags=integration -count=1 ./tests/integration/...
+
+  docs:
+    cmds:
+      - |
+        packages=$(go list ./internal/...) || exit 1
+        for package in $packages; do
+          go doc -all "$package" || exit 1
+        done
+
+  docs:schema:
+    cmds:
+      - mkdir -p docs/schema
+      - docker compose run --rm --no-deps --user "$(id -u):$(id -g)" schema-docs

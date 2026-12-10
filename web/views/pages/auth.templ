@@ -1,0 +1,49 @@
+package pages
+
+type AuthForm struct {
+	Username      string
+	UsernameError string
+	PasswordError string
+	Error         string
+}
+
+templ Register(form AuthForm) {
+	@authPage("Регистрация", "/register", "Создать аккаунт", "new-password", form) {
+		<a href="/login">Войти в аккаунт</a>
+	}
+}
+
+templ Login(form AuthForm) {
+	@authPage("Вход", "/login", "Войти", "current-password", form) {
+		<a href="/register">Зарегистрироваться</a>
+	}
+}
+
+templ authPage(title, action, submit, passwordAutocomplete string, form AuthForm) {
+	@layout(title) {
+		<h1>{ title }</h1>
+		<form method="post" action={ templ.SafeURL(action) }>
+			if form.Error != "" {
+				<p role="alert">{ form.Error }</p>
+			}
+			<p>
+				<label for="username">Имя пользователя</label>
+				<input id="username" name="username" autocomplete="username" value={ form.Username } required/>
+				if form.UsernameError != "" {
+					<span role="alert">{ form.UsernameError }</span>
+				}
+			</p>
+			<p>
+				<label for="password">Пароль</label>
+				<input id="password" name="password" type="password" autocomplete={ passwordAutocomplete } required/>
+				if form.PasswordError != "" {
+					<span role="alert">{ form.PasswordError }</span>
+				}
+			</p>
+			<button type="submit">{ submit }</button>
+		</form>
+		<p>{ children... }
+</p>
+		<a href="/">На главную</a>
+	}
+}

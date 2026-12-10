@@ -11,12 +11,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/labstack/echo/v5"
-	"github.com/labstack/echo/v5/middleware"
 
-	"greddit/internal/config"
-	"greddit/internal/database/sqlc"
-	"greddit/web/views/pages"
+	"github.com/Chernobyc/greddit/internal/app"
+	"github.com/Chernobyc/greddit/internal/config"
 )
 
 func main() {
@@ -49,39 +46,14 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return errors.New("database connection failed")
 	}
 
-	queries := sqlc.New(pool)
-	e := echo.New()
-	e.Logger = logger
-	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
-		LogMethod:    true,
-		LogRoutePath: true,
-		LogStatus:    true,
-		LogLatency:   true,
-		HandleError:  true,
-		LogValuesFunc: func(_ *echo.Context, values middleware.RequestLoggerValues) error {
-			logger.Info("request", "method", values.Method, "route", values.RoutePath,
-				"status", values.Status, "duration", values.Latency)
-			return nil
-		},
-	}))
-	e.Use(middleware.Recover())
-	e.GET("/", func(c *echo.Context) error {
-		ctx, cancel := context.WithTimeout(c.Request().Context(), 5*time.Second)
-		defer cancel()
-
-		count, err := queries.CountUsers(ctx)
-		if err != nil {
-			logger.Error("could not count users")
-			return echo.NewHTTPError(http.StatusInternalServerError, "Ошибка базы данных")
-		}
-
-		c.Response().Header().Set("Content-Type", "text/html; charset=utf-8")
-		return pages.Home(count).Render(ctx, c.Response())
-	})
+	handler, err := app.NewHTTPHandler(pool, logger)
+	if err != nil {
+		return err
+	}
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           http.NewCrossOriginProtection().Handler(e),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	errCh := make(chan error, 1)

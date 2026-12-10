@@ -15,5 +15,12 @@ services:
       timeout: 2s
       retries: 15
 
+  schema-docs:
+    image: schemaspy/schemaspy:7.0.2
+    profiles: [docs]
+    command: ["-t", "pgsql11", "-host", "db", "-port", "5432", "-db", "greddit", "-s", "public", "-u", "greddit", "-p", "greddit_local"]
+    volumes:
+      - ./docs/schema:/output
+
 volumes:
   postgres_data:

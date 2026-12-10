@@ -1,3 +1,4 @@
+// Package users defines the validation rules for user accounts.
 package users
 
 import "regexp"
