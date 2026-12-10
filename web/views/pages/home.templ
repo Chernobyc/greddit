@@ -24,7 +24,7 @@ templ layout(title, username string) {
 							<a class="btn btn-outline-dark btn-sm" href="/login">Войти</a>
 							<a class="small link-dark" href="/register">Зарегистрироваться</a>
 						} else {
-							<span class="text-body-secondary small">u/{ username }</span>
+							@authorLink(username)
 							<form method="post" action="/logout">
 								<button type="submit" class="btn btn-outline-dark btn-sm">Выйти</button>
 							</form>
@@ -37,4 +37,8 @@ templ layout(title, username string) {
 			</main>
 		</body>
 	</html>
+}
+
+templ authorLink(username string) {
+	<a class="small link-dark" href={ templ.URL("/u/" + username) }>u/{ username }</a>
 }

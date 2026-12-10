@@ -64,7 +64,7 @@ func (h *handler) vote(c *echo.Context) error {
 		return httpError(err)
 	}
 	if webhttp.IsHTMX(c) {
-		return webhttp.Render(c, http.StatusOK, pages.VoteControl(id, vote.Score, vote.ViewerVote, true))
+		return webhttp.Render(c, http.StatusOK, pages.VoteControl(postPath(id)+"/vote", vote.Score, vote.ViewerVote, true))
 	}
 	return c.Redirect(http.StatusSeeOther, postPath(id))
 }

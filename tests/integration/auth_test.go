@@ -114,6 +114,15 @@ func testBrowser(t *testing.T, pool *pgxpool.Pool) browser {
 	}
 }
 
+func signInUser(t *testing.T, send browser, username string) *http.Cookie {
+	t.Helper()
+	form := url.Values{"username": {username}, "password": {"test password"}}
+	expectResponse(t, send(http.MethodPost, "/register", form, nil, false), http.StatusSeeOther, "/login")
+	response := send(http.MethodPost, "/login", form, nil, false)
+	expectResponse(t, response, http.StatusSeeOther, "/")
+	return responseCookie(t, response)
+}
+
 func startDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)

@@ -14,7 +14,8 @@ WHERE posts.id = $1;
 
 -- name: ListPosts :many
 SELECT posts.id, posts.title, posts.created_at, communities.slug AS community_slug,
-       users.username AS author, votes.score, votes.viewer_vote
+       users.username AS author, votes.score, votes.viewer_vote,
+       (SELECT count(*) FROM comments WHERE comments.post_id = posts.id) AS comment_count
 FROM posts
 JOIN communities ON communities.id = posts.community_id
 JOIN users ON users.id = posts.author_id
@@ -25,6 +26,7 @@ CROSS JOIN LATERAL (
     WHERE post_votes.post_id = posts.id
 ) AS votes
 WHERE (sqlc.narg(community_id)::bigint IS NULL OR posts.community_id = sqlc.narg(community_id))
+  AND (sqlc.narg(author_id)::bigint IS NULL OR posts.author_id = sqlc.narg(author_id))
   AND (NOT sqlc.arg(subscriptions_only)::boolean OR EXISTS (
       SELECT 1 FROM subscriptions
       WHERE subscriptions.user_id = sqlc.arg(viewer_id) AND subscriptions.community_id = posts.community_id

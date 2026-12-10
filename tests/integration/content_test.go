@@ -14,16 +14,8 @@ func TestCommunitiesAndPosts(t *testing.T) {
 	pool := startDatabase(t)
 	send := testBrowser(t, pool)
 
-	signIn := func(username string) *http.Cookie {
-		t.Helper()
-		form := url.Values{"username": {username}, "password": {"test password"}}
-		expectResponse(t, send(http.MethodPost, "/register", form, nil, false), http.StatusSeeOther, "/login")
-		response := send(http.MethodPost, "/login", form, nil, false)
-		expectResponse(t, response, http.StatusSeeOther, "/")
-		return responseCookie(t, response)
-	}
-	author := signIn("writer")
-	reader := signIn("reader")
+	author := signInUser(t, send, "writer")
+	reader := signInUser(t, send, "reader")
 
 	community := url.Values{"slug": {"golang"}, "description": {"Go discussions"}}
 	expectResponse(t, send(http.MethodGet, "/communities/new", nil, nil, false), http.StatusSeeOther, "/login")

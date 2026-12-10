@@ -14,15 +14,7 @@ func TestSubscriptionsAndPostVotes(t *testing.T) {
 	send := testBrowser(t, startDatabase(t))
 	htmx := http.Header{"HX-Request": {"true"}}
 
-	signIn := func(username string) *http.Cookie {
-		t.Helper()
-		form := url.Values{"username": {username}, "password": {"test password"}}
-		expectResponse(t, send(http.MethodPost, "/register", form, nil, false), http.StatusSeeOther, "/login")
-		response := send(http.MethodPost, "/login", form, nil, false)
-		expectResponse(t, response, http.StatusSeeOther, "/")
-		return responseCookie(t, response)
-	}
-	author, reader := signIn("writer"), signIn("reader")
+	author, reader := signInUser(t, send, "writer"), signInUser(t, send, "reader")
 
 	publish := func(slug string, title string) string {
 		t.Helper()

@@ -2,9 +2,9 @@ package pages
 
 import "strconv"
 
-templ VoteControl(postID, score int64, current int16, signedIn bool) {
+templ VoteControl(action string, score int64, current int16, signedIn bool) {
 	if signedIn {
-		<form class="mt-2" method="post" action={ postURL(postID, "/vote") } hx-post={ string(postURL(postID, "/vote")) } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find fieldset">
+		<form class="mt-2" method="post" action={ templ.URL(action) } hx-post={ action } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find fieldset">
 			<fieldset class="d-flex gap-1 align-items-center" aria-label="Голосование">
 				@voteButton(current, 1, "↑", "Голос за")
 				<output class="mx-1 small fw-semibold" aria-label="Рейтинг">{ strconv.FormatInt(score, 10) }</output>
