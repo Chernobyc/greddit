@@ -1,0 +1,68 @@
+package pages
+
+// CommunityLink is the public name and description shown in the directory.
+type CommunityLink struct {
+	Slug        string
+	Description string
+}
+
+// CommunityForm carries submitted values and validation errors.
+type CommunityForm struct {
+	Slug             string
+	Description      string
+	SlugError        string
+	DescriptionError string
+}
+
+templ CommunityDirectory(username string, items []CommunityLink) {
+	@layout("Сообщества · Greddit", username) {
+		<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+			<h1 class="h2 mb-0">Сообщества</h1>
+			if username != "" {
+				<a class="btn btn-dark" href="/communities/new">Создать сообщество</a>
+			}
+		</div>
+		if len(items) == 0 {
+			<p class="text-body-secondary">Пока нет сообществ.</p>
+		} else {
+			<div class="list-group">
+				for _, item := range items {
+					<a class="list-group-item list-group-item-action p-3" href={ templ.URL("/r/" + item.Slug) }>
+						<span class="fw-semibold">r/{ item.Slug }</span>
+						if item.Description != "" {
+							<p class="post-text text-body-secondary small mb-0 mt-1">{ item.Description }</p>
+						}
+					</a>
+				}
+			</div>
+		}
+	}
+}
+
+templ NewCommunity(username string, form CommunityForm) {
+	@layout("Создать сообщество · Greddit", username) {
+		<a class="link-secondary" href="/communities">Все сообщества</a>
+		<h1 class="h2 mt-3 mb-4">Создать сообщество</h1>
+		<form class="card card-body p-3 p-sm-4" method="post" action="/communities">
+			<div class="mb-3">
+				<label class="form-label" for="slug">Название</label>
+				<div class="input-group">
+					<span class="input-group-text" id="slug-prefix">r/</span>
+					<input class="form-control" id="slug" name="slug" value={ form.Slug } aria-describedby="slug-prefix slug-help" required/>
+				</div>
+				<div class="form-text" id="slug-help">От 3 до 32 строчных латинских букв, цифр или знаков подчёркивания.</div>
+				if form.SlugError != "" {
+					<p class="text-danger small mt-1 mb-0" role="alert">{ form.SlugError }</p>
+				}
+			</div>
+			<div class="mb-3">
+				<label class="form-label" for="description">Описание</label>
+				<textarea class="form-control" id="description" name="description" rows="4">{ form.Description }</textarea>
+				if form.DescriptionError != "" {
+					<p class="text-danger small mt-1 mb-0" role="alert">{ form.DescriptionError }</p>
+				}
+			</div>
+			<button class="btn btn-dark align-self-start" type="submit">Создать сообщество</button>
+		</form>
+	}
+}

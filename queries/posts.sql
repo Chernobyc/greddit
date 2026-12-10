@@ -1,0 +1,29 @@
+-- name: CreatePost :one
+INSERT INTO posts (community_id, author_id, title, body)
+SELECT communities.id, sqlc.arg(author_id), sqlc.arg(title), sqlc.arg(body)
+FROM communities
+WHERE communities.slug = sqlc.arg(community_slug)
+RETURNING id;
+
+-- name: GetPost :one
+SELECT sqlc.embed(posts), communities.slug AS community_slug, users.username AS author
+FROM posts
+JOIN communities ON communities.id = posts.community_id
+JOIN users ON users.id = posts.author_id
+WHERE posts.id = $1;
+
+-- name: ListPosts :many
+SELECT posts.id, posts.title, posts.created_at, communities.slug AS community_slug, users.username AS author
+FROM posts
+JOIN communities ON communities.id = posts.community_id
+JOIN users ON users.id = posts.author_id
+WHERE sqlc.narg(community_id)::bigint IS NULL OR posts.community_id = sqlc.narg(community_id)
+ORDER BY posts.created_at DESC, posts.id DESC
+LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset)::bigint;
+
+-- name: UpdatePost :execrows
+UPDATE posts SET title = $3, body = $4, updated_at = now()
+WHERE id = $1 AND author_id = $2;
+
+-- name: DeletePost :execrows
+DELETE FROM posts WHERE id = $1 AND author_id = $2;

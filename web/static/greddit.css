@@ -1,0 +1,21 @@
+:root {
+  --greddit-accent: #1c6158;
+}
+
+body {
+  background: #f5f7f5;
+}
+
+.brand {
+  color: var(--greddit-accent);
+  letter-spacing: -.025em;
+}
+
+.content {
+  max-width: 760px;
+}
+
+.post-text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

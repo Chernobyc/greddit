@@ -1,0 +1,124 @@
+// Package posts manages text publications, authorship, and public feeds.
+package posts
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Chernobyc/greddit/internal/database/sqlc"
+)
+
+const pageSize = 20
+
+var (
+	errPostNotFound      = errors.New("post not found")
+	errCommunityNotFound = errors.New("community not found")
+	errNotAuthor         = errors.New("user is not the author")
+	errTitle             = errors.New("invalid post title")
+	errBody              = errors.New("invalid post body")
+)
+
+// Service queries public posts and enforces authorship when changing a post.
+type Service struct {
+	queries *sqlc.Queries
+}
+
+// NewService uses the given queries for post operations.
+func NewService(queries *sqlc.Queries) *Service {
+	return &Service{queries: queries}
+}
+
+// List loads a page in newest-first order. A zero community ID selects the global feed.
+func (s *Service) List(ctx context.Context, communityID, page int64) ([]sqlc.ListPostsRow, bool, error) {
+	rows, err := s.queries.ListPosts(ctx, sqlc.ListPostsParams{
+		CommunityID: pgtype.Int8{Int64: communityID, Valid: communityID != 0},
+		PageOffset:  (page - 1) * pageSize,
+		PageSize:    pageSize + 1,
+	})
+	if len(rows) > pageSize {
+		return rows[:pageSize], true, err
+	}
+	return rows, false, err
+}
+
+// Get loads the publication, community slug, and author's username.
+func (s *Service) Get(ctx context.Context, id int64) (sqlc.GetPostRow, error) {
+	post, err := s.queries.GetPost(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = errPostNotFound
+	}
+	return post, err
+}
+
+// GetForAuthor loads a post only if the given user can change it.
+func (s *Service) GetForAuthor(ctx context.Context, id, authorID int64) (sqlc.GetPostRow, error) {
+	post, err := s.Get(ctx, id)
+	if err != nil {
+		return sqlc.GetPostRow{}, err
+	}
+	if post.Post.AuthorID != authorID {
+		return sqlc.GetPostRow{}, errNotAuthor
+	}
+	return post, nil
+}
+
+// Create validates and publishes a text post in an existing community.
+func (s *Service) Create(ctx context.Context, slug string, authorID int64, title, body string) (int64, error) {
+	title, body = strings.TrimSpace(title), strings.TrimSpace(body)
+	if err := validatePost(title, body); err != nil {
+		return 0, err
+	}
+	id, err := s.queries.CreatePost(ctx, sqlc.CreatePostParams{
+		CommunitySlug: slug, AuthorID: authorID, Title: title, Body: body,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = errCommunityNotFound
+	}
+	return id, err
+}
+
+// Update validates the text and updates the post if the user still owns it.
+func (s *Service) Update(ctx context.Context, id, authorID int64, title, body string) error {
+	title, body = strings.TrimSpace(title), strings.TrimSpace(body)
+	if err := validatePost(title, body); err != nil {
+		return err
+	}
+	rows, err := s.queries.UpdatePost(ctx, sqlc.UpdatePostParams{
+		ID: id, AuthorID: authorID, Title: title, Body: body,
+	})
+	if err != nil || rows != 0 {
+		return err
+	}
+	_, err = s.GetForAuthor(ctx, id, authorID)
+	return err
+}
+
+// Delete removes a post if it belongs to the given author.
+func (s *Service) Delete(ctx context.Context, id, authorID int64) error {
+	rows, err := s.queries.DeletePost(ctx, sqlc.DeletePostParams{ID: id, AuthorID: authorID})
+	if err != nil || rows != 0 {
+		return err
+	}
+	_, err = s.GetForAuthor(ctx, id, authorID)
+	return err
+}
+
+func validatePost(title, body string) error {
+	if !validText(title, 200) {
+		return errTitle
+	}
+	if !validText(body, 10_000) {
+		return errBody
+	}
+	return nil
+}
+
+func validText(text string, maxLength int) bool {
+	return text != "" && utf8.ValidString(text) && !strings.ContainsRune(text, 0) &&
+		utf8.RuneCountInString(text) <= maxLength
+}

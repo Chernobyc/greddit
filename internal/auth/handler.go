@@ -4,10 +4,10 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/a-h/templ"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
+	"github.com/Chernobyc/greddit/internal/webhttp"
 	"github.com/Chernobyc/greddit/web/views/pages"
 )
 
@@ -65,7 +65,7 @@ func RequireUser(next echo.HandlerFunc) echo.HandlerFunc {
 }
 
 func (h *Handler) showRegistration(c *echo.Context) error {
-	return render(c, http.StatusOK, pages.Register(pages.AuthForm{}))
+	return webhttp.Render(c, http.StatusOK, pages.Register(pages.AuthForm{}))
 }
 
 func (h *Handler) register(c *echo.Context) error {
@@ -87,11 +87,11 @@ func (h *Handler) register(c *echo.Context) error {
 	default:
 		return echo.NewHTTPError(http.StatusInternalServerError, "Не удалось зарегистрировать пользователя")
 	}
-	return render(c, http.StatusUnprocessableEntity, pages.Register(form))
+	return webhttp.Render(c, http.StatusUnprocessableEntity, pages.Register(form))
 }
 
 func (h *Handler) showLogin(c *echo.Context) error {
-	return render(c, http.StatusOK, pages.Login(pages.AuthForm{}))
+	return webhttp.Render(c, http.StatusOK, pages.Login(pages.AuthForm{}))
 }
 
 func (h *Handler) login(c *echo.Context) error {
@@ -103,7 +103,7 @@ func (h *Handler) login(c *echo.Context) error {
 	token, expires, err := h.service.Login(r.Context(), form.Username, r.PostForm.Get("password"), sessionToken(c))
 	if errors.Is(err, errCredentials) {
 		form.Error = "Неверное имя пользователя или пароль."
-		return render(c, http.StatusUnprocessableEntity, pages.Login(form))
+		return webhttp.Render(c, http.StatusUnprocessableEntity, pages.Login(form))
 	}
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Не удалось войти в аккаунт")
@@ -136,10 +136,4 @@ func newSessionCookie(token string, maxAge int) *http.Cookie {
 		Name: sessionCookie, Value: token, Path: "/",
 		MaxAge: maxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	}
-}
-
-func render(c *echo.Context, status int, component templ.Component) error {
-	c.Response().Header().Set("Content-Type", "text/html; charset=utf-8")
-	c.Response().WriteHeader(status)
-	return component.Render(c.Request().Context(), c.Response())
 }

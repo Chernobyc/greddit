@@ -26,27 +26,7 @@ import (
 
 func TestAccountLifecycle(t *testing.T) {
 	pool := startDatabase(t)
-	handler, err := app.NewHTTPHandler(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	send := func(method, path string, form url.Values, cookie *http.Cookie, crossSite bool) *httptest.ResponseRecorder {
-		t.Helper()
-		req := httptest.NewRequest(method, "http://localhost:8080"+path, strings.NewReader(form.Encode()))
-		if form != nil {
-			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		}
-		if cookie != nil {
-			req.AddCookie(cookie)
-		}
-		req.Header.Set("Sec-Fetch-Site", "same-origin")
-		if crossSite {
-			req.Header.Set("Sec-Fetch-Site", "cross-site")
-		}
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
-		return w
-	}
+	send := testBrowser(t, pool)
 
 	credentials := url.Values{"username": {"alice"}, "password": {"test password"}}
 	expectResponse(t, send(http.MethodGet, "/register", nil, nil, false), http.StatusOK, "")
@@ -100,6 +80,33 @@ func TestAccountLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectResponse(t, send(http.MethodPost, "/logout", nil, cookie, false), http.StatusSeeOther, "/login")
+}
+
+type browser func(method, path string, form url.Values, cookie *http.Cookie, crossSite bool) *httptest.ResponseRecorder
+
+func testBrowser(t *testing.T, pool *pgxpool.Pool) browser {
+	t.Helper()
+	handler, err := app.NewHTTPHandler(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(method, path string, form url.Values, cookie *http.Cookie, crossSite bool) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, "http://localhost:8080"+path, strings.NewReader(form.Encode()))
+		if form != nil {
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		if crossSite {
+			req.Header.Set("Sec-Fetch-Site", "cross-site")
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		return w
+	}
 }
 
 func startDatabase(t *testing.T) *pgxpool.Pool {

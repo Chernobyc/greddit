@@ -2,18 +2,18 @@
 package app
 
 import (
-	"context"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
 	"github.com/Chernobyc/greddit/internal/auth"
+	"github.com/Chernobyc/greddit/internal/communities"
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
-	"github.com/Chernobyc/greddit/web/views/pages"
+	"github.com/Chernobyc/greddit/internal/posts"
+	"github.com/Chernobyc/greddit/web/static"
 )
 
 // NewHTTPHandler builds the handler used by the server and integration tests.
@@ -41,19 +41,12 @@ func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, erro
 	e.Use(middleware.Recover())
 	e.Use(accounts.LoadUser)
 	accounts.RegisterRoutes(e)
-	e.GET("/", func(c *echo.Context) error {
-		ctx, cancel := context.WithTimeout(c.Request().Context(), 5*time.Second)
-		defer cancel()
+	communityService := communities.NewService(queries)
+	postService := posts.NewService(queries)
 
-		count, err := queries.CountUsers(ctx)
-		if err != nil {
-			logger.Error("could not count users")
-			return echo.NewHTTPError(http.StatusInternalServerError, "Ошибка базы данных")
-		}
-
-		c.Response().Header().Set("Content-Type", "text/html; charset=utf-8")
-		return pages.Home(count, auth.CurrentUser(c).Username).Render(ctx, c.Response())
-	})
+	communities.RegisterRoutes(e, communityService)
+	posts.RegisterRoutes(e, postService, communityService)
+	e.StaticFS("/static", static.Files)
 
 	return http.NewCrossOriginProtection().Handler(e), nil
 }

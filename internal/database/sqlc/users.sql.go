@@ -9,17 +9,6 @@ import (
 	"context"
 )
 
-const countUsers = `-- name: CountUsers :one
-SELECT count(*) FROM users
-`
-
-func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countUsers)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createUser = `-- name: CreateUser :execrows
 INSERT INTO users (username, password_hash) VALUES ($1, $2)
 ON CONFLICT (username) DO NOTHING

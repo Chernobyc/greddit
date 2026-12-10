@@ -1,0 +1,190 @@
+package pages
+
+import (
+	"strconv"
+	"time"
+)
+
+// CommunityPage contains the public community details shown above its feed.
+type CommunityPage struct {
+	Slug        string
+	Description string
+	Creator     string
+}
+
+// FeedPage contains one page of the global or community feed.
+type FeedPage struct {
+	Username  string
+	Heading   string
+	Path      string
+	Community *CommunityPage
+	Posts     []PostSummary
+	Page      int64
+	HasNext   bool
+}
+
+// PostSummary contains the public fields used in feeds and post headers.
+type PostSummary struct {
+	ID          int64
+	Title       string
+	Community   string
+	Author      string
+	PublishedAt time.Time
+}
+
+// PostPage contains the full text and available author actions.
+type PostPage struct {
+	PostSummary
+	Body    string
+	CanEdit bool
+}
+
+// PostForm carries editor values and field errors for a new or existing post.
+type PostForm struct {
+	ID         int64
+	Community  string
+	Title      string
+	Body       string
+	TitleError string
+	BodyError  string
+}
+
+templ Feed(data FeedPage) {
+	@layout(data.Heading+" · Greddit", data.Username) {
+		<div class="d-flex justify-content-between flex-wrap align-items-start gap-3 mb-4">
+			<div>
+				<h1 class="h2 mb-0">{ data.Heading }</h1>
+				if data.Community != nil {
+					if data.Community.Description != "" {
+						<p class="post-text mt-2 mb-1">{ data.Community.Description }</p>
+					}
+					<p class="text-body-secondary small mt-2 mb-0">Создатель: u/{ data.Community.Creator }</p>
+				}
+			</div>
+			if data.Community != nil && data.Username != "" {
+				<a class="btn btn-dark" href={ templ.URL(data.Path + "/posts/new") }>Создать пост</a>
+			}
+		</div>
+		if len(data.Posts) == 0 {
+			if data.Page == 1 {
+				<p class="text-body-secondary">Пока нет публикаций.</p>
+				if data.Community == nil {
+					<a href="/communities">Открыть список сообществ</a>
+				}
+			} else {
+				<p class="text-body-secondary">На этой странице нет публикаций.</p>
+			}
+		} else {
+			<div class="vstack gap-2">
+				for _, post := range data.Posts {
+					<article class="card card-body">
+						@postMetadata(post)
+						<h2 class="h5 mb-0">
+							<a class="link-dark text-break" href={ postURL(post.ID, "") }>{ post.Title }</a>
+						</h2>
+					</article>
+				}
+			</div>
+		}
+		if data.Page > 1 || data.HasNext {
+			<nav class="d-flex justify-content-between align-items-center gap-2 mt-4" aria-label="Страницы ленты">
+				if data.Page > 1 {
+					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Page-1) }>Назад</a>
+				}
+				<span class="small text-body-secondary">Страница { strconv.FormatInt(data.Page, 10) }</span>
+				if data.HasNext {
+					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Page+1) }>Дальше</a>
+				}
+			</nav>
+		}
+	}
+}
+
+templ SinglePost(username string, post PostPage) {
+	@layout(post.Title+" · Greddit", username) {
+		<article class="card card-body p-3 p-sm-4">
+			@postMetadata(post.PostSummary)
+			<h1 class="h2 text-break">{ post.Title }</h1>
+			<p class="post-text mb-0">{ post.Body }</p>
+			if post.CanEdit {
+				<div class="d-flex flex-wrap gap-2 mt-4">
+					<a class="btn btn-outline-dark btn-sm" href={ postURL(post.ID, "/edit") }>Редактировать</a>
+					<a class="btn btn-outline-danger btn-sm" href={ postURL(post.ID, "/delete") }>Удалить</a>
+				</div>
+			}
+		</article>
+	}
+}
+
+templ postMetadata(post PostSummary) {
+	<p class="small text-body-secondary mb-2">
+		<a class="fw-semibold link-dark" href={ templ.URL("/r/" + post.Community) }>r/{ post.Community }</a>
+		<span class="mx-1">·</span>
+		u/{ post.Author }
+		<span class="mx-1">·</span>
+		<time datetime={ post.PublishedAt.Format(time.RFC3339) }>{ post.PublishedAt.Format("02.01.2006 15:04") }</time>
+	</p>
+}
+
+templ PostEditor(username string, form PostForm) {
+	@layout(postEditorHeading(form.ID)+" · Greddit", username) {
+		<a class="link-secondary" href={ templ.URL("/r/" + form.Community) }>r/{ form.Community }</a>
+		<h1 class="h2 mt-3 mb-4">{ postEditorHeading(form.ID) }</h1>
+		<form class="card card-body p-3 p-sm-4" method="post" action={ postEditorAction(form) }>
+			<div class="mb-3">
+				<label class="form-label" for="title">Заголовок</label>
+				<input class="form-control" id="title" name="title" value={ form.Title } required/>
+				if form.TitleError != "" {
+					<p class="text-danger small mt-1 mb-0" role="alert">{ form.TitleError }</p>
+				}
+			</div>
+			<div class="mb-3">
+				<label class="form-label" for="body">Текст</label>
+				<textarea class="form-control" id="body" name="body" rows="8" required>{ form.Body }</textarea>
+				if form.BodyError != "" {
+					<p class="text-danger small mt-1 mb-0" role="alert">{ form.BodyError }</p>
+				}
+			</div>
+			<button class="btn btn-dark align-self-start" type="submit">
+				if form.ID == 0 {
+					Опубликовать
+				} else {
+					Сохранить
+				}
+			</button>
+		</form>
+	}
+}
+
+templ ConfirmPostDeletion(username string, form PostForm) {
+	@layout("Удалить публикацию · Greddit", username) {
+		<h1 class="h2 mb-3">Удалить публикацию?</h1>
+		<p class="text-break">{ form.Title }</p>
+		<form class="d-flex flex-wrap gap-2" method="post" action={ postURL(form.ID, "/delete") }>
+			<button class="btn btn-danger" type="submit">Удалить</button>
+			<a class="btn btn-outline-dark" href={ postURL(form.ID, "") }>Отмена</a>
+		</form>
+	}
+}
+
+func feedURL(path string, page int64) templ.SafeURL {
+	return templ.URL(path + "?page=" + strconv.FormatInt(page, 10))
+}
+
+func postURL(id int64, suffix string) templ.SafeURL {
+	return templ.URL("/posts/" + strconv.FormatInt(id, 10) + suffix)
+}
+
+func postEditorHeading(id int64) string {
+	if id == 0 {
+		return "Создать публикацию"
+	}
+	return "Редактировать публикацию"
+}
+
+func postEditorAction(form PostForm) templ.SafeURL {
+	if form.ID == 0 {
+		return templ.URL("/r/" + form.Community + "/posts")
+	}
+	return postURL(form.ID, "/edit")
+}
