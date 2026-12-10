@@ -1,10 +1,10 @@
 # Greddit
 
-Учебное веб-приложение с серверным рендерингом на Go, Echo и templ. Данные хранятся в PostgreSQL, доступ к ним генерирует sqlc.
+Greddit is an educational web application built with Go, Echo, and templ for server-side rendering. It stores data in PostgreSQL and uses sqlc to generate the Go code for database queries.
 
-## Локальный запуск
+## Run locally
 
-Понадобятся Go 1.26, Docker Compose и Task v3. Бинарники Go из `GOBIN` (обычно `$(go env GOPATH)/bin`) должны быть доступны через `PATH`.
+Install Go 1.26, Docker Compose, and Task v3. Ensure that the Go binary directory is on your `PATH`. This is `GOBIN` when set and usually `$(go env GOPATH)/bin` otherwise.
 
 ```sh
 task setup
@@ -13,6 +13,6 @@ task migrate
 task run
 ```
 
-Откройте <http://localhost:8080>. Стартовая страница показывает число пользователей из мигрированной базы. На чистой базе это 0. Приложение и публикация порта PostgreSQL по умолчанию доступны через локальный интерфейс.
+Open <http://localhost:8080>. The start page shows the number of users in the database. A fresh database has zero users. By default, the application and the published PostgreSQL port are both accessible through the loopback interface.
 
-`task generate` обновляет сгенерированный Go-код после изменений SQL или шаблонов. `task test` выполняет тесты, `task build` собирает `.bin/greddit`, а `task db:down` останавливает PostgreSQL с сохранением данных.
+Run `task generate` after changing SQL queries, migrations, or templates to refresh the generated Go files. Use `task test` to run the tests, `task build` to build `.bin/greddit`, and `task db:down` to stop PostgreSQL while keeping its data.
