@@ -1,0 +1,20 @@
+package pages
+
+import "strconv"
+
+templ Home(userCount int64) {
+	<!DOCTYPE html>
+	<html lang="ru">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>Greddit</title>
+		</head>
+		<body>
+			<main>
+				<h1>Greddit</h1>
+				<p>Зарегистрировано пользователей: { strconv.FormatInt(userCount, 10) }</p>
+			</main>
+		</body>
+	</html>
+}

@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:17.9
+    environment:
+      POSTGRES_USER: greddit
+      POSTGRES_PASSWORD: greddit_local
+      POSTGRES_DB: greddit
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "greddit", "-d", "greddit"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+volumes:
+  postgres_data:

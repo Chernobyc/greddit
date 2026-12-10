@@ -1,0 +1,43 @@
+version: '3'
+
+dotenv: ['.env']
+
+tasks:
+  setup:
+    cmds:
+      - test -f .env || cp .env.example .env
+      - go mod download
+      - go install github.com/a-h/templ/cmd/templ@v0.3.1118
+      - go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
+      - go install -tags='no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' github.com/pressly/goose/v3/cmd/goose@v3.27.0
+
+  db:up:
+    cmds:
+      - docker compose up -d --wait db
+
+  db:down:
+    cmds:
+      - docker compose stop db
+
+  migrate:
+    requires:
+      vars: [DATABASE_URL]
+    cmds:
+      - goose -dir migrations postgres "$DATABASE_URL" up
+
+  generate:
+    cmds:
+      - sqlc generate
+      - templ generate
+
+  run:
+    cmds:
+      - go run ./cmd/server
+
+  test:
+    cmds:
+      - go test ./...
+
+  build:
+    cmds:
+      - go build -o .bin/greddit ./cmd/server
