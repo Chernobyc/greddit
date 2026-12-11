@@ -47,12 +47,12 @@ func (h *handler) feed(c *echo.Context) error {
 	filter := FeedFilter{ViewerID: user.ID, Page: 1}
 	data := pages.FeedPage{
 		Username: user.Username,
-		Heading:  "Публикации",
+		Heading:  "Posts",
 		Path:     "/",
 	}
 	if c.Request().URL.Path == "/subscriptions" {
 		filter.SubscriptionsOnly = true
-		data.Heading, data.Path = "Лента подписок", "/subscriptions"
+		data.Heading, data.Path = "Subscription feed", "/subscriptions"
 	}
 	if slug := c.Param("slug"); slug != "" {
 		community, err := h.communities.Get(ctx, slug)
@@ -249,9 +249,9 @@ func readPostForm(c *echo.Context, form *pages.PostForm) error {
 func postFormError(c *echo.Context, username string, form pages.PostForm, err error) error {
 	switch {
 	case errors.Is(err, errTitle):
-		form.TitleError = "Введите заголовок длиной от 1 до 200 символов."
+		form.TitleError = "Enter a title between 1 and 200 characters."
 	case errors.Is(err, errBody):
-		form.BodyError = "Введите текст длиной от 1 до 10 000 символов."
+		form.BodyError = "Enter post text between 1 and 10,000 characters."
 	default:
 		return httpError(err)
 	}

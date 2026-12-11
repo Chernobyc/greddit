@@ -52,12 +52,12 @@ func CommunityDirectory(username string, items []CommunityLink) templ.Component 
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<header class=\"feed-banner mb-3\"><h1>Все сообщества</h1>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<header class=\"feed-banner mb-3\"><h1>All communities</h1>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			if username != "" {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<a class=\"btn btn-dark\" href=\"/communities/new\">Создать сообщество</a>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<a class=\"btn btn-dark\" href=\"/communities/new\">Create community</a>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -67,7 +67,7 @@ func CommunityDirectory(username string, items []CommunityLink) templ.Component 
 				return templ_7745c5c3_Err
 			}
 			if len(items) == 0 {
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"empty-state text-body-secondary\">Пока нет сообществ.</div>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"empty-state text-body-secondary\">No communities yet.</div>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -138,7 +138,7 @@ func CommunityDirectory(username string, items []CommunityLink) templ.Component 
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = layout("Все сообщества · Greddit", username, "/communities").Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = layout("All communities · Greddit", username, "/communities").Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -175,7 +175,7 @@ func NewCommunity(username string, form CommunityForm) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<a class=\"link-secondary\" href=\"/communities\">Все сообщества</a><h1 class=\"page-title mt-3 mb-4\">Создать сообщество</h1><form class=\"panel form-panel\" method=\"post\" action=\"/communities\"><div class=\"mb-3\"><label class=\"form-label\" for=\"slug\">Название</label><div class=\"input-group\"><span class=\"input-group-text\" id=\"slug-prefix\">r/</span> <input class=\"form-control\" id=\"slug\" name=\"slug\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 13, "<a class=\"link-secondary\" href=\"/communities\">All communities</a><h1 class=\"page-title mt-3 mb-4\">Create community</h1><form class=\"panel form-panel\" method=\"post\" action=\"/communities\"><div class=\"mb-3\"><label class=\"form-label\" for=\"slug\">Name</label><div class=\"input-group\"><span class=\"input-group-text\" id=\"slug-prefix\">r/</span> <input class=\"form-control\" id=\"slug\" name=\"slug\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -188,7 +188,7 @@ func NewCommunity(username string, form CommunityForm) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\" aria-describedby=\"slug-prefix slug-help\" required></div><div class=\"form-text\" id=\"slug-help\">От 3 до 32 строчных латинских букв, цифр или знаков подчёркивания.</div>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 14, "\" aria-describedby=\"slug-prefix slug-help\" required></div><div class=\"form-text\" id=\"slug-help\">Use 3 to 32 lowercase letters (a–z), digits, or underscores.</div>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -211,7 +211,7 @@ func NewCommunity(username string, form CommunityForm) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</div><div class=\"mb-3\"><label class=\"form-label\" for=\"description\">Описание</label> <textarea class=\"form-control\" id=\"description\" name=\"description\" rows=\"4\">")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "</div><div class=\"mb-3\"><label class=\"form-label\" for=\"description\">Description</label> <textarea class=\"form-control\" id=\"description\" name=\"description\" rows=\"4\">")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -247,13 +247,13 @@ func NewCommunity(username string, form CommunityForm) templ.Component {
 					return templ_7745c5c3_Err
 				}
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "</div><button class=\"btn btn-dark align-self-start\" type=\"submit\">Создать сообщество</button></form>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 21, "</div><button class=\"btn btn-dark align-self-start\" type=\"submit\">Create community</button></form>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = layout("Создать сообщество · Greddit", username, "/communities").Render(templ.WithChildren(ctx, templ_7745c5c3_Var7), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = layout("Create community · Greddit", username, "/communities").Render(templ.WithChildren(ctx, templ_7745c5c3_Var7), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -8,14 +8,14 @@ type AuthForm struct {
 }
 
 templ Register(form AuthForm) {
-	@authPage("Регистрация", "/register", "Создать аккаунт", "new-password", form) {
-		<a href="/login">Войти в аккаунт</a>
+	@authPage("Sign up", "/register", "Create account", "new-password", form) {
+		<a href="/login">Sign in</a>
 	}
 }
 
 templ Login(form AuthForm) {
-	@authPage("Вход", "/login", "Войти", "current-password", form) {
-		<a href="/register">Зарегистрироваться</a>
+	@authPage("Sign in", "/login", "Sign in", "current-password", form) {
+		<a href="/register">Sign up</a>
 	}
 }
 
@@ -28,14 +28,14 @@ templ authPage(title, action, submit, passwordAutocomplete string, form AuthForm
 					<p class="text-danger mb-0" role="alert">{ form.Error }</p>
 				}
 				<div>
-					<label class="form-label" for="username">Имя пользователя</label>
+					<label class="form-label" for="username">Username</label>
 					<input class="form-control" id="username" name="username" autocomplete="username" value={ form.Username } required/>
 					if form.UsernameError != "" {
 						<span class="text-danger small" role="alert">{ form.UsernameError }</span>
 					}
 				</div>
 				<div>
-					<label class="form-label" for="password">Пароль</label>
+					<label class="form-label" for="password">Password</label>
 					<input class="form-control" id="password" name="password" type="password" autocomplete={ passwordAutocomplete } required/>
 					if form.PasswordError != "" {
 						<span class="text-danger small" role="alert">{ form.PasswordError }</span>

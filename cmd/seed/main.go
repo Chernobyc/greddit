@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/caarlos0/env/v11"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Chernobyc/greddit/internal/config"
@@ -41,7 +42,7 @@ func main() {
 		os.Exit(1)
 	}
 	if applied {
-		logger.Info("demo data created")
+		logger.Info("demo data applied")
 	} else {
 		logger.Info("demo data already exists")
 	}
@@ -52,11 +53,16 @@ func run(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if !isLocalDemoDatabase(cfg.DatabaseURL) {
-		return false, errors.New("DATABASE_URL must point to the local Compose Greddit database with its demo credentials")
+	expected, err := env.ParseAs[demoDBSettings]()
+	if err != nil {
+		return false, err
+	}
+	database, err := localDemoPoolConfig(cfg.DatabaseURL, expected)
+	if err != nil {
+		return false, err
 	}
 
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := pgxpool.NewWithConfig(ctx, database)
 	if err != nil {
 		return false, errors.New("invalid demo database connection settings")
 	}
@@ -72,14 +78,26 @@ func run(ctx context.Context) (bool, error) {
 	if err := queries.LockDemoSeed(ctx); err != nil {
 		return false, err
 	}
-	exists, err := existingDemo(ctx, queries)
+	baseExists, err := demoBatchExists(ctx, queries, demoAccounts, demoCommunities)
 	if err != nil {
 		return false, err
 	}
-	if exists {
+	expansionExists, err := demoBatchExists(ctx, queries, expansionAccounts, expansionCommunities)
+	if err != nil {
+		return false, err
+	}
+	if expansionExists {
+		if !baseExists {
+			return false, errDemoConflict
+		}
 		return false, nil
 	}
-	if err := seedDemo(ctx, queries); err != nil {
+	if !baseExists {
+		if err := seedDemo(ctx, queries); err != nil {
+			return false, err
+		}
+	}
+	if err := seedExpansion(ctx, queries, time.Now()); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -88,23 +106,39 @@ func run(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-func isLocalDemoDatabase(dsn string) bool {
+type demoDBSettings struct {
+	User     string `env:"POSTGRES_USER" envDefault:"greddit"`
+	Password string `env:"POSTGRES_PASSWORD" envDefault:"greddit_local"`
+	Database string `env:"POSTGRES_DB" envDefault:"greddit"`
+}
+
+var errDemoTarget = errors.New("DATABASE_URL must point to the local database configured by POSTGRES_USER, POSTGRES_DB, and POSTGRES_PASSWORD")
+
+func localDemoPoolConfig(dsn string, expected demoDBSettings) (*pgxpool.Config, error) {
 	target, err := url.Parse(dsn)
-	if err != nil || target.Scheme != "postgres" || target.Path != "/greddit" ||
-		target.RawQuery != "sslmode=disable" || target.Fragment != "" || target.User == nil {
-		return false
+	if err != nil || target.Scheme != "postgres" || target.RawQuery != "sslmode=disable" || target.Fragment != "" {
+		return nil, errDemoTarget
 	}
 
-	switch target.Hostname() {
+	host := target.Hostname()
+	switch host {
 	case "localhost", "127.0.0.1", "::1", "db":
 	default:
-		return false
+		return nil, errDemoTarget
 	}
-
 	port, err := strconv.ParseUint(target.Port(), 10, 16)
 	if err != nil || port == 0 {
-		return false
+		return nil, errDemoTarget
 	}
-	password, _ := target.User.Password()
-	return target.User.Username() == "greddit" && password == "greddit_local"
+
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, errDemoTarget
+	}
+	conn := cfg.ConnConfig
+	if conn.Host != host || conn.Port != uint16(port) || len(conn.Fallbacks) != 0 ||
+		conn.User != expected.User || conn.Password != expected.Password || conn.Database != expected.Database {
+		return nil, errDemoTarget
+	}
+	return cfg, nil
 }

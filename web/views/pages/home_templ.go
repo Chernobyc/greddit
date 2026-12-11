@@ -27,7 +27,7 @@ func layout(title, username, activeSection string) templ.Component {
 		ctx = templ.InitializeContext(ctx)
 		templ_7745c5c3_Var1 := templ.GetChildren(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -40,12 +40,12 @@ func layout(title, username, activeSection string) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</title><link rel=\"stylesheet\" href=\"/static/bootstrap.min.css\"><link rel=\"stylesheet\" href=\"/static/greddit.css\"><script src=\"/static/htmx.min.js\" defer></script></head><body><a class=\"visually-hidden-focusable skip-link\" href=\"#main\">К содержимому</a><header class=\"site-header\"><div class=\"site-frame site-header-inner\"><a class=\"brand\" href=\"/\"><span class=\"brand-mark\" aria-hidden=\"true\">g</span> Greddit</a><nav class=\"account-nav\" aria-label=\"Аккаунт\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</title><link rel=\"stylesheet\" href=\"/static/bootstrap.min.css\"><link rel=\"stylesheet\" href=\"/static/greddit.css\"><script src=\"/static/htmx.min.js\" defer></script></head><body><a class=\"visually-hidden-focusable skip-link\" href=\"#main\">Skip to content</a><header class=\"site-header\"><div class=\"site-frame site-header-inner\"><a class=\"brand\" href=\"/\"><span class=\"brand-mark\" aria-hidden=\"true\">g</span> Greddit</a><nav class=\"account-nav\" aria-label=\"Account\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if username == "" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<a class=\"btn btn-outline-dark btn-sm\" href=\"/login\">Войти</a> <a class=\"btn btn-dark btn-sm\" href=\"/register\">Зарегистрироваться</a>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<a class=\"btn btn-outline-dark btn-sm\" href=\"/login\">Sign in</a> <a class=\"btn btn-dark btn-sm\" href=\"/register\">Sign up</a>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -76,25 +76,25 @@ func layout(title, username, activeSection string) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</span></a><form method=\"post\" action=\"/logout\"><button type=\"submit\" class=\"btn btn-outline-dark btn-sm\">Выйти</button></form>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "</span></a><form method=\"post\" action=\"/logout\"><button type=\"submit\" class=\"btn btn-outline-dark btn-sm\">Sign out</button></form>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</nav></div></header><div class=\"site-frame site-shell\"><aside class=\"site-sidebar\"><nav class=\"section-nav\" aria-label=\"Основная навигация\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</nav></div></header><div class=\"site-frame site-shell\"><aside class=\"site-sidebar\"><nav class=\"section-nav\" aria-label=\"Main navigation\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = sectionLink("/", "⌂", "Главная", activeSection == "/").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = sectionLink("/", "⌂", "Home", activeSection == "/").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = sectionLink("/communities", "#", "Сообщества", activeSection == "/communities").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = sectionLink("/communities", "#", "Communities", activeSection == "/communities").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		if username != "" {
-			templ_7745c5c3_Err = sectionLink("/subscriptions", "≡", "Подписки", activeSection == "/subscriptions").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = sectionLink("/subscriptions", "≡", "Subscriptions", activeSection == "/subscriptions").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -104,7 +104,7 @@ func layout(title, username, activeSection string) templ.Component {
 			return templ_7745c5c3_Err
 		}
 		if username != "" && activeSection != "/communities" {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<a class=\"sidebar-create\" href=\"/communities/new\"><span class=\"nav-icon\" aria-hidden=\"true\">+</span> Создать сообщество</a>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<a class=\"sidebar-create\" href=\"/communities/new\"><span class=\"nav-icon\" aria-hidden=\"true\">+</span> Create community</a>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

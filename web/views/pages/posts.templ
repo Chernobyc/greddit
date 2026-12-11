@@ -64,45 +64,45 @@ templ Feed(data FeedPage) {
 					if data.Community.Description != "" {
 						<p class="post-text feed-description mt-2 mb-0">{ data.Community.Description }</p>
 					}
-					<p class="feed-byline small mt-2 mb-0">Создатель: @authorLink(data.Community.Creator)</p>
+					<p class="feed-byline small mt-2 mb-0">Created by @authorLink(data.Community.Creator)</p>
 				}
 			</div>
 			if data.Community != nil && data.Username != "" {
 				<div class="d-flex flex-wrap gap-2">
 					@SubscribeButton(data.Community.Slug, data.Community.Subscribed)
-					<a class="btn btn-dark" href={ templ.URL(data.Path + "/posts/new") }>Создать пост</a>
+					<a class="btn btn-dark" href={ templ.URL(data.Path + "/posts/new") }>Create post</a>
 				</div>
 			}
 		</header>
 		<div class="feed-toolbar">
-			<nav class="feed-sort" aria-label="Сортировка публикаций">
+			<nav class="feed-sort" aria-label="Sort posts">
 				<a
 					href={ templ.URL(data.Path) }
 					if data.Sort == "new" {
 						aria-current="true"
 					}
-				>Новые</a>
+				>New</a>
 				<a
 					href={ templ.URL(data.Path + "?sort=top") }
 					if data.Sort == "top" {
 						aria-current="true"
 					}
-				>Лучшие</a>
+				>Top</a>
 			</nav>
 		</div>
 		if len(data.Posts) == 0 {
 			<div class="empty-state">
 				if data.Page == 1 {
 					if data.Path == "/subscriptions" {
-						<p class="text-body-secondary mb-2">В ленте подписок пока нет публикаций.</p>
+						<p class="text-body-secondary mb-2">No posts in your subscriptions yet.</p>
 					} else {
-						<p class="text-body-secondary mb-2">Пока нет публикаций.</p>
+						<p class="text-body-secondary mb-2">No posts yet.</p>
 					}
 					if data.Path == "/" || data.Path == "/subscriptions" {
-						<a class="btn btn-outline-dark btn-sm" href="/communities">Открыть список сообществ</a>
+						<a class="btn btn-outline-dark btn-sm" href="/communities">Browse communities</a>
 					}
 				} else {
-					<p class="text-body-secondary mb-0">На этой странице нет публикаций.</p>
+					<p class="text-body-secondary mb-0">No posts on this page.</p>
 				}
 			</div>
 		} else {
@@ -119,7 +119,7 @@ templ Feed(data FeedPage) {
 							</h2>
 							<a class="comment-link" href={ postURL(post.ID, "#comments") }>
 								<span class="comment-icon" aria-hidden="true"></span>
-								Комментарии: { strconv.FormatInt(post.CommentCount, 10) }
+								Comments: { strconv.FormatInt(post.CommentCount, 10) }
 							</a>
 						</div>
 					</article>
@@ -127,13 +127,13 @@ templ Feed(data FeedPage) {
 			</div>
 		}
 		if data.Page > 1 || data.HasNext {
-			<nav class="d-flex justify-content-between align-items-center gap-2 mt-4" aria-label="Страницы ленты">
+			<nav class="d-flex justify-content-between align-items-center gap-2 mt-4" aria-label="Feed pagination">
 				if data.Page > 1 {
-					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Sort, data.Page-1) }>Назад</a>
+					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Sort, data.Page-1) }>Previous</a>
 				}
-				<span class="small text-body-secondary">Страница { strconv.FormatInt(data.Page, 10) }</span>
+				<span class="small text-body-secondary">Page { strconv.FormatInt(data.Page, 10) }</span>
 				if data.HasNext {
-					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Sort, data.Page+1) }>Дальше</a>
+					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Sort, data.Page+1) }>Next</a>
 				}
 			</nav>
 		}
@@ -148,10 +148,10 @@ templ SinglePost(username string, post PostPage) {
 			<p class="post-text mb-0">{ post.Body }</p>
 			<div class="d-flex flex-wrap align-items-center gap-2 mt-3">
 				@VoteControl(string(postURL(post.ID, "/vote")), post.Score, post.ViewerVote, username != "")
-				<a class="comment-link" href="#comments"><span class="comment-icon" aria-hidden="true"></span>К обсуждению</a>
+				<a class="comment-link" href="#comments"><span class="comment-icon" aria-hidden="true"></span>Jump to comments</a>
 				if post.CanEdit {
-					<a class="btn btn-outline-dark btn-sm" href={ postURL(post.ID, "/edit") }>Редактировать</a>
-					<a class="btn btn-outline-danger btn-sm" href={ postURL(post.ID, "/delete") }>Удалить</a>
+					<a class="btn btn-outline-dark btn-sm" href={ postURL(post.ID, "/edit") }>Edit</a>
+					<a class="btn btn-outline-danger btn-sm" href={ postURL(post.ID, "/delete") }>Delete</a>
 				}
 			</div>
 		</article>
@@ -189,14 +189,14 @@ templ PostEditor(username string, form PostForm) {
 		<h1 class="page-title mt-3 mb-4">{ postEditorHeading(form.ID) }</h1>
 		<form class="panel form-panel d-grid gap-2" method="post" action={ postEditorAction(form) }>
 			<div class="mb-3">
-				<label class="form-label" for="title">Заголовок</label>
+				<label class="form-label" for="title">Title</label>
 				<input class="form-control" id="title" name="title" value={ form.Title } required/>
 				if form.TitleError != "" {
 					<p class="text-danger small mt-1 mb-0" role="alert">{ form.TitleError }</p>
 				}
 			</div>
 			<div class="mb-3">
-				<label class="form-label" for="body">Текст</label>
+				<label class="form-label" for="body">Body</label>
 				<textarea class="form-control" id="body" name="body" rows="8" required>{ form.Body }</textarea>
 				if form.BodyError != "" {
 					<p class="text-danger small mt-1 mb-0" role="alert">{ form.BodyError }</p>
@@ -204,9 +204,9 @@ templ PostEditor(username string, form PostForm) {
 			</div>
 			<button class="btn btn-dark me-auto" type="submit">
 				if form.ID == 0 {
-					Опубликовать
+					Publish
 				} else {
-					Сохранить
+					Save
 				}
 			</button>
 		</form>
@@ -214,12 +214,12 @@ templ PostEditor(username string, form PostForm) {
 }
 
 templ ConfirmPostDeletion(username string, form PostForm) {
-	@layout("Удалить публикацию · Greddit", username, "/communities") {
-		<h1 class="page-title mb-3">Удалить публикацию?</h1>
+	@layout("Delete post · Greddit", username, "/communities") {
+		<h1 class="page-title mb-3">Delete this post?</h1>
 		<p class="text-break">{ form.Title }</p>
 		<form class="d-flex flex-wrap gap-2" method="post" action={ postURL(form.ID, "/delete") }>
-			<button class="btn btn-danger" type="submit">Удалить</button>
-			<a class="btn btn-outline-dark" href={ postURL(form.ID, "") }>Отмена</a>
+			<button class="btn btn-danger" type="submit">Delete</button>
+			<a class="btn btn-outline-dark" href={ postURL(form.ID, "") }>Cancel</a>
 		</form>
 	}
 }
@@ -238,9 +238,9 @@ func postURL(id int64, suffix string) templ.SafeURL {
 
 func postEditorHeading(id int64) string {
 	if id == 0 {
-		return "Создать публикацию"
+		return "Create post"
 	}
-	return "Редактировать публикацию"
+	return "Edit post"
 }
 
 func postEditorAction(form PostForm) templ.SafeURL {

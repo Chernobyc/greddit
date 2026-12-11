@@ -7,7 +7,63 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const createDemoComment = `-- name: CreateDemoComment :one
+INSERT INTO comments (post_id, author_id, parent_id, body, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $5)
+RETURNING id
+`
+
+type CreateDemoCommentParams struct {
+	PostID    int64
+	AuthorID  int64
+	ParentID  pgtype.Int8
+	Body      string
+	CreatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) CreateDemoComment(ctx context.Context, arg CreateDemoCommentParams) (int64, error) {
+	row := q.db.QueryRow(ctx, createDemoComment,
+		arg.PostID,
+		arg.AuthorID,
+		arg.ParentID,
+		arg.Body,
+		arg.CreatedAt,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const createDemoPost = `-- name: CreateDemoPost :one
+INSERT INTO posts (community_id, author_id, title, body, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $5)
+RETURNING id
+`
+
+type CreateDemoPostParams struct {
+	CommunityID int64
+	AuthorID    int64
+	Title       string
+	Body        string
+	CreatedAt   pgtype.Timestamptz
+}
+
+func (q *Queries) CreateDemoPost(ctx context.Context, arg CreateDemoPostParams) (int64, error) {
+	row := q.db.QueryRow(ctx, createDemoPost,
+		arg.CommunityID,
+		arg.AuthorID,
+		arg.Title,
+		arg.Body,
+		arg.CreatedAt,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
 
 const lockDemoSeed = `-- name: LockDemoSeed :exec
 SELECT pg_advisory_xact_lock(hashtext('greddit:demo-seed'))

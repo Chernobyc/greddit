@@ -32,17 +32,17 @@ type CommentForm struct {
 }
 
 templ discussion(postID int64, username string, threads []CommentThread) {
-	<section id="comments" class="mt-4" aria-labelledby="discussion-heading">
-		<h2 id="discussion-heading" class="h4 discussion-heading mb-3">Комментарии</h2>
+	<section id="comments" class="mt-4" aria-labelledby="discussion-heading" tabindex="-1">
+		<h2 id="discussion-heading" class="h4 discussion-heading mb-3">Comments</h2>
 		if username != "" {
 			<div class="panel mb-3">
 				@commentForm(CommentForm{PostID: postID})
 			</div>
 		} else {
-			<p class="text-body-secondary"><a href="/login">Войдите</a>, чтобы добавить комментарий.</p>
+			<p class="text-body-secondary"><a href="/login">Sign in</a> to leave a comment.</p>
 		}
 		if len(threads) == 0 {
-			<p class="text-body-secondary">Пока нет комментариев.</p>
+			<p class="text-body-secondary">No comments yet.</p>
 		}
 		if len(threads) > 0 {
 			<div class="panel p-0">
@@ -51,7 +51,7 @@ templ discussion(postID int64, username string, threads []CommentThread) {
 						@commentItem(thread.Root, username != "")
 						if username != "" {
 							<details class="mt-2">
-								<summary class="reply-toggle">Ответить</summary>
+								<summary class="reply-toggle">Reply</summary>
 								<div class="mt-2">
 									@commentForm(CommentForm{PostID: postID, ParentID: thread.Root.ID})
 								</div>
@@ -82,9 +82,9 @@ templ commentItem(comment CommentView, signedIn bool) {
 		<div class="d-flex flex-wrap align-items-center gap-2 mt-2">
 			@VoteControl(commentAction(comment.ID, "/vote"), comment.Score, comment.ViewerVote, signedIn)
 			if comment.CanEdit {
-				<a class="btn btn-outline-dark btn-sm" href={ templ.URL(commentAction(comment.ID, "/edit")) }>Редактировать</a>
+				<a class="btn btn-outline-dark btn-sm" href={ templ.URL(commentAction(comment.ID, "/edit")) }>Edit</a>
 				<form method="post" action={ templ.URL(commentAction(comment.ID, "/delete")) }>
-					<button class="btn btn-outline-danger btn-sm" type="submit">Удалить</button>
+					<button class="btn btn-outline-danger btn-sm" type="submit">Delete</button>
 				</form>
 			}
 		</div>
@@ -93,7 +93,7 @@ templ commentItem(comment CommentView, signedIn bool) {
 
 templ CommentEditor(username string, form CommentForm) {
 	@layout(commentEditorTitle(form.ID)+" · Greddit", username, "/communities") {
-		<a class="link-secondary" href={ postURL(form.PostID, "#comments") }>К обсуждению</a>
+		<a class="link-secondary" href={ postURL(form.PostID, "#comments") }>Jump to comments</a>
 		<h1 class="page-title mt-3 mb-4">{ commentEditorTitle(form.ID) }</h1>
 		<div class="panel form-panel">
 			@commentForm(form)
@@ -108,9 +108,9 @@ templ commentForm(form CommentForm) {
 		}
 		<label class="form-label d-block mb-2">
 			if form.ParentID == 0 {
-				Комментарий
+				Comment
 			} else {
-				Ответ
+				Reply
 			}
 			<textarea class="form-control mt-1" name="body" rows="3" required>{ form.Body }</textarea>
 		</label>
@@ -119,9 +119,9 @@ templ commentForm(form CommentForm) {
 		}
 		<button class="btn btn-dark btn-sm" type="submit">
 			if form.ID != 0 {
-				Сохранить
+				Save
 			} else {
-				Отправить
+				Submit
 			}
 		</button>
 	</form>
@@ -140,7 +140,7 @@ func commentFormAction(form CommentForm) templ.SafeURL {
 
 func commentEditorTitle(id int64) string {
 	if id == 0 {
-		return "Добавить комментарий"
+		return "Add a comment"
 	}
-	return "Редактировать комментарий"
+	return "Edit comment"
 }

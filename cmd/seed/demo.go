@@ -20,18 +20,24 @@ const (
 	collegeCommunity = "demo_college"
 )
 
+type demoCommunitySpec struct {
+	slug        string
+	creator     string
+	description string
+}
+
 var (
 	demoAccounts    = []string{alice, bob}
-	demoCommunities = []struct{ slug, creator, description string }{
+	demoCommunities = []demoCommunitySpec{
 		{goCommunity, alice, "Go questions, small examples, and code reviews."},
 		{collegeCommunity, bob, "Notes from college projects and demo days."},
 	}
 	errDemoConflict = errors.New("demo usernames or community names are already in use")
 )
 
-func existingDemo(ctx context.Context, queries *sqlc.Queries) (bool, error) {
+func demoBatchExists(ctx context.Context, queries *sqlc.Queries, accounts []string, communities []demoCommunitySpec) (bool, error) {
 	accountsFound := 0
-	for _, username := range demoAccounts {
+	for _, username := range accounts {
 		user, err := queries.GetUserByUsername(ctx, username)
 		if errors.Is(err, pgx.ErrNoRows) {
 			continue
@@ -47,10 +53,10 @@ func existingDemo(ctx context.Context, queries *sqlc.Queries) (bool, error) {
 	if accountsFound == 0 {
 		return false, nil
 	}
-	if accountsFound != len(demoAccounts) {
+	if accountsFound != len(accounts) {
 		return false, errDemoConflict
 	}
-	for _, demo := range demoCommunities {
+	for _, demo := range communities {
 		community, err := queries.GetCommunity(ctx, demo.slug)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, errDemoConflict
@@ -65,28 +71,31 @@ func existingDemo(ctx context.Context, queries *sqlc.Queries) (bool, error) {
 	return true, nil
 }
 
-func seedDemo(ctx context.Context, queries *sqlc.Queries) error {
-	userIDs := make(map[string]int64, len(demoAccounts))
-	for _, username := range demoAccounts {
+func createDemoAccounts(ctx context.Context, queries *sqlc.Queries, accounts []string) (map[string]int64, error) {
+	userIDs := make(map[string]int64, len(accounts))
+	for _, username := range accounts {
 		hash, err := bcrypt.GenerateFromPassword([]byte(demoPassword), bcrypt.DefaultCost)
 		if err != nil {
-			return fmt.Errorf("hash demo password: %w", err)
+			return nil, fmt.Errorf("hash demo password: %w", err)
 		}
 		rows, err := queries.CreateUser(ctx, sqlc.CreateUserParams{Username: username, PasswordHash: string(hash)})
 		if err != nil {
-			return fmt.Errorf("create demo account: %w", err)
+			return nil, fmt.Errorf("create demo account: %w", err)
 		}
 		if rows == 0 {
-			return errDemoConflict
+			return nil, errDemoConflict
 		}
 		user, err := queries.GetPublicUser(ctx, username)
 		if err != nil {
-			return fmt.Errorf("load demo account: %w", err)
+			return nil, fmt.Errorf("load demo account: %w", err)
 		}
 		userIDs[username] = user.ID
 	}
+	return userIDs, nil
+}
 
-	for _, demo := range demoCommunities {
+func createDemoCommunities(ctx context.Context, queries *sqlc.Queries, communities []demoCommunitySpec, userIDs map[string]int64) error {
+	for _, demo := range communities {
 		rows, err := queries.CreateCommunity(ctx, sqlc.CreateCommunityParams{
 			Slug: demo.slug, Description: demo.description, CreatorID: userIDs[demo.creator],
 		})
@@ -96,6 +105,17 @@ func seedDemo(ctx context.Context, queries *sqlc.Queries) error {
 		if rows == 0 {
 			return errDemoConflict
 		}
+	}
+	return nil
+}
+
+func seedDemo(ctx context.Context, queries *sqlc.Queries) error {
+	userIDs, err := createDemoAccounts(ctx, queries, demoAccounts)
+	if err != nil {
+		return err
+	}
+	if err := createDemoCommunities(ctx, queries, demoCommunities, userIDs); err != nil {
+		return err
 	}
 
 	aliceID, bobID := userIDs[alice], userIDs[bob]

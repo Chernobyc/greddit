@@ -84,7 +84,7 @@ func TestSubscriptionsAndPostVotes(t *testing.T) {
 		fragment := send(http.MethodPost, votePath, url.Values{"value": {tc.value}}, reader, false, htmx)
 		expectFragment(t, fragment, votePath)
 		html := fragment.Body.String()
-		if !strings.Contains(html, `aria-label="Рейтинг">`+tc.score+"</output>") ||
+		if !strings.Contains(html, `aria-label="Score">`+tc.score+"</output>") ||
 			!strings.Contains(html, `aria-pressed="`+tc.pressed+`"`) ||
 			(tc.pressed == "false" && strings.Contains(html, `aria-pressed="true"`)) {
 			t.Fatalf("vote %s returned unexpected score or selected state: %s", tc.value, html)

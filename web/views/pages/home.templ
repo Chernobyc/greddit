@@ -2,7 +2,7 @@ package pages
 
 templ layout(title, username, activeSection string) {
 	<!DOCTYPE html>
-	<html lang="ru">
+	<html lang="en">
 		<head>
 			<meta charset="utf-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -12,24 +12,24 @@ templ layout(title, username, activeSection string) {
 			<script src="/static/htmx.min.js" defer></script>
 		</head>
 		<body>
-			<a class="visually-hidden-focusable skip-link" href="#main">К содержимому</a>
+			<a class="visually-hidden-focusable skip-link" href="#main">Skip to content</a>
 			<header class="site-header">
 				<div class="site-frame site-header-inner">
 					<a class="brand" href="/">
 						<span class="brand-mark" aria-hidden="true">g</span>
 						Greddit
 					</a>
-					<nav class="account-nav" aria-label="Аккаунт">
+					<nav class="account-nav" aria-label="Account">
 						if username == "" {
-							<a class="btn btn-outline-dark btn-sm" href="/login">Войти</a>
-							<a class="btn btn-dark btn-sm" href="/register">Зарегистрироваться</a>
+							<a class="btn btn-outline-dark btn-sm" href="/login">Sign in</a>
+							<a class="btn btn-dark btn-sm" href="/register">Sign up</a>
 						} else {
 							<a class="account-profile" href={ templ.URL("/u/" + username) }>
 								<span class="account-avatar" aria-hidden="true">u/</span>
 								<span>u/{ username }</span>
 							</a>
 							<form method="post" action="/logout">
-								<button type="submit" class="btn btn-outline-dark btn-sm">Выйти</button>
+								<button type="submit" class="btn btn-outline-dark btn-sm">Sign out</button>
 							</form>
 						}
 					</nav>
@@ -37,17 +37,17 @@ templ layout(title, username, activeSection string) {
 			</header>
 			<div class="site-frame site-shell">
 				<aside class="site-sidebar">
-					<nav class="section-nav" aria-label="Основная навигация">
-						@sectionLink("/", "⌂", "Главная", activeSection == "/")
-						@sectionLink("/communities", "#", "Сообщества", activeSection == "/communities")
+					<nav class="section-nav" aria-label="Main navigation">
+						@sectionLink("/", "⌂", "Home", activeSection == "/")
+						@sectionLink("/communities", "#", "Communities", activeSection == "/communities")
 						if username != "" {
-							@sectionLink("/subscriptions", "≡", "Подписки", activeSection == "/subscriptions")
+							@sectionLink("/subscriptions", "≡", "Subscriptions", activeSection == "/subscriptions")
 						}
 					</nav>
 					if username != "" && activeSection != "/communities" {
 						<a class="sidebar-create" href="/communities/new">
 							<span class="nav-icon" aria-hidden="true">+</span>
-							Создать сообщество
+							Create community
 						</a>
 					}
 				</aside>

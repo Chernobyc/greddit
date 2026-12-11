@@ -5,14 +5,14 @@ import "strconv"
 templ VoteControl(action string, score int64, current int16, signedIn bool) {
 	if signedIn {
 		<form method="post" action={ templ.URL(action) } hx-post={ action } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find fieldset">
-			<fieldset class="vote-control" aria-label="Голосование">
-				@voteButton(current, 1, "↑", "Голос за")
-				<output aria-label="Рейтинг">{ strconv.FormatInt(score, 10) }</output>
-				@voteButton(current, -1, "↓", "Голос против")
+			<fieldset class="vote-control" aria-label="Voting">
+				@voteButton(current, 1, "↑", "Upvote")
+				<output aria-label="Score">{ strconv.FormatInt(score, 10) }</output>
+				@voteButton(current, -1, "↓", "Downvote")
 			</fieldset>
 		</form>
 	} else {
-		<div class="vote-control vote-display"><span aria-hidden="true">↑</span><span class="vote-score"><span class="visually-hidden">Рейтинг: </span>{ strconv.FormatInt(score, 10) }</span></div>
+		<div class="vote-control vote-display"><span aria-hidden="true">↑</span><span class="vote-score"><span class="visually-hidden">Score: </span>{ strconv.FormatInt(score, 10) }</span></div>
 	}
 }
 
@@ -32,9 +32,9 @@ templ SubscribeButton(slug string, subscribed bool) {
 	<form method="post" action={ templ.URL(subscriptionPath(slug, subscribed)) } hx-post={ subscriptionPath(slug, subscribed) } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button">
 		<button class="btn btn-outline-dark" type="submit">
 			if subscribed {
-				Отписаться
+				Unsubscribe
 			} else {
-				Подписаться
+				Subscribe
 			}
 		</button>
 	</form>

@@ -68,7 +68,7 @@ func TestDiscussionsAndProfiles(t *testing.T) {
 	}
 	feed := send(http.MethodGet, "/", nil, nil, false)
 	expectResponse(t, feed, http.StatusOK, "")
-	if !strings.Contains(feed.Body.String(), "Комментарии: 2") {
+	if !strings.Contains(feed.Body.String(), "Comments: 2") {
 		t.Fatal("feed did not show the total number of comments")
 	}
 	profile := send(http.MethodGet, "/u/writer", nil, nil, false)
@@ -97,7 +97,7 @@ func TestDiscussionsAndProfiles(t *testing.T) {
 	for _, tc := range []struct{ value, score string }{{"1", "1"}, {"-1", "-1"}, {"0", "0"}, {"1", "1"}} {
 		res := send(http.MethodPost, rootURL+"/vote", url.Values{"value": {tc.value}}, reader, false, htmx)
 		expectFragment(t, res, rootURL+"/vote")
-		if !strings.Contains(res.Body.String(), `aria-label="Рейтинг">`+tc.score+"</output>") {
+		if !strings.Contains(res.Body.String(), `aria-label="Score">`+tc.score+"</output>") {
 			t.Fatalf("unexpected score after vote %s", tc.value)
 		}
 	}

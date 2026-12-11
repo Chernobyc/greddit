@@ -52,7 +52,7 @@ func (h *handler) create(c *echo.Context) error {
 		return c.Redirect(http.StatusSeeOther, commentLocation(postID, id))
 	case errors.Is(err, errInvalidParent):
 		form.ParentID = 0
-		form.Error = "На этот комментарий нельзя ответить. Вы можете опубликовать свой текст отдельным комментарием."
+		form.Error = "This comment cannot be replied to. You can post your text as a new comment."
 	case errors.Is(err, errBody):
 		form.Error = bodyError
 	default:
@@ -115,7 +115,7 @@ func (h *handler) delete(c *echo.Context) error {
 	return c.Redirect(http.StatusSeeOther, "/posts/"+strconv.FormatInt(postID, 10)+"#comments")
 }
 
-const bodyError = "Введите комментарий длиной от 1 до 3000 символов."
+const bodyError = "Enter a comment between 1 and 3,000 characters."
 
 func commentPath(id int64) string {
 	return "/comments/" + strconv.FormatInt(id, 10)

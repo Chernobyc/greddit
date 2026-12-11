@@ -54,7 +54,7 @@ func (h *handler) vote(c *echo.Context) error {
 	action := commentPath(id) + "/vote"
 	vote, err := h.comments.SetVote(r.Context(), id, auth.CurrentUser(c).ID, int16(value))
 	if errors.Is(err, errVoteValue) {
-		return echo.NewHTTPError(http.StatusUnprocessableEntity, "Голос должен быть −1, 0 или 1")
+		return echo.NewHTTPError(http.StatusUnprocessableEntity, "Vote must be −1, 0, or 1")
 	}
 	if err != nil {
 		return httpError(err)

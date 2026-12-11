@@ -1,44 +1,70 @@
+x-postgres-config: &postgres-config
+  POSTGRES_USER: &postgres-user ${POSTGRES_USER:-greddit}
+  POSTGRES_PASSWORD: &postgres-password ${POSTGRES_PASSWORD:-greddit_local}
+  POSTGRES_DB: &postgres-db ${POSTGRES_DB:-greddit}
+
+x-postgres-client: &postgres-client
+  PGUSER: *postgres-user
+  PGPASSWORD: *postgres-password
+  PGDATABASE: *postgres-db
+
+x-postgres-url: &postgres-url postgres://db:5432?sslmode=disable
+
 services:
   db:
     image: postgres:17.9
-    environment:
-      POSTGRES_USER: greddit
-      POSTGRES_PASSWORD: greddit_local
-      POSTGRES_DB: greddit
+    environment: *postgres-config
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${GREDDIT_DB_PORT:-15439}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "greddit", "-d", "greddit"]
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 2s
       timeout: 2s
       retries: 15
 
   migrate:
     image: ${COMPOSE_PROJECT_NAME:-greddit}-app
-    profiles: [app]
+    profiles: [app, demo]
     build: .
     environment:
+      <<: *postgres-client
       GOOSE_DRIVER: postgres
-      GOOSE_DBSTRING: &local-dsn postgres://greddit:greddit_local@db:5432/greddit?sslmode=disable
+      GOOSE_DBSTRING: *postgres-url
     command: ["goose", "-dir", "/app/migrations", "up"]
     depends_on:
       db:
         condition: service_healthy
 
-  app:
+  seed:
     image: ${COMPOSE_PROJECT_NAME:-greddit}-app
     pull_policy: never
-    profiles: [app]
+    profiles: [demo]
     environment:
-      HTTP_ADDR: ":8080"
-      DATABASE_URL: *local-dsn
-    ports:
-      - "127.0.0.1:8080:8080"
+      <<: [*postgres-client, *postgres-config]
+      DATABASE_URL: *postgres-url
+    command: ["greddit-seed", "--local-demo"]
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+  app:
+    image: ${COMPOSE_PROJECT_NAME:-greddit}-app
+    pull_policy: never
+    profiles: [app, demo]
+    environment:
+      <<: *postgres-client
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: *postgres-url
+    ports:
+      - "127.0.0.1:${GREDDIT_HTTP_PORT:-18765}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      seed:
+        condition: service_completed_successfully
+        required: false
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 2s
@@ -48,7 +74,7 @@ services:
   schema-docs:
     image: schemaspy/schemaspy:7.0.2
     profiles: [docs]
-    command: ["-t", "pgsql11", "-host", "db", "-port", "5432", "-db", "greddit", "-s", "public", "-u", "greddit", "-p", "greddit_local"]
+    command: ["-t", "pgsql11", "-host", "db", "-port", "5432", "-db", *postgres-db, "-s", "public", "-u", *postgres-user, "-p", *postgres-password]
     volumes:
       - ./docs/schema:/output
 

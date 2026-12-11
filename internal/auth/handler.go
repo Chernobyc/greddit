@@ -41,7 +41,7 @@ func (h *Handler) LoadUser(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, err := h.service.SessionUser(c.Request().Context(), sessionToken(c))
 		if err != nil {
-			return echo.NewHTTPError(http.StatusInternalServerError, "Не удалось проверить сессию")
+			return echo.NewHTTPError(http.StatusInternalServerError, "Could not verify the session")
 		}
 		c.Set(userContextKey, user)
 		return next(c)
@@ -84,13 +84,13 @@ func (h *Handler) register(c *echo.Context) error {
 	case err == nil:
 		return c.Redirect(http.StatusSeeOther, "/login")
 	case errors.Is(err, errUsernameFormat):
-		form.UsernameError = "Введите от 3 до 32 строчных латинских букв, цифр или знаков подчёркивания."
+		form.UsernameError = "Use 3 to 32 lowercase letters (a–z), digits, or underscores."
 	case errors.Is(err, errUsernameTaken):
-		form.UsernameError = "Это имя пользователя уже занято."
+		form.UsernameError = "This username is already taken."
 	case errors.Is(err, errPasswordLength):
-		form.PasswordError = "Пароль должен содержать не менее 8 символов и занимать не более 72 байт."
+		form.PasswordError = "The password must contain at least 8 characters and fit within 72 bytes."
 	default:
-		return echo.NewHTTPError(http.StatusInternalServerError, "Не удалось зарегистрировать пользователя")
+		return echo.NewHTTPError(http.StatusInternalServerError, "Could not create the account")
 	}
 	return webhttp.Render(c, http.StatusUnprocessableEntity, pages.Register(form))
 }
@@ -107,11 +107,11 @@ func (h *Handler) login(c *echo.Context) error {
 	form := pages.AuthForm{Username: r.PostForm.Get("username")}
 	token, expires, err := h.service.Login(r.Context(), form.Username, r.PostForm.Get("password"), sessionToken(c))
 	if errors.Is(err, errCredentials) {
-		form.Error = "Неверное имя пользователя или пароль."
+		form.Error = "Incorrect username or password."
 		return webhttp.Render(c, http.StatusUnprocessableEntity, pages.Login(form))
 	}
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "Не удалось войти в аккаунт")
+		return echo.NewHTTPError(http.StatusInternalServerError, "Could not sign in")
 	}
 
 	cookie := newSessionCookie(token, int(sessionTTL.Seconds()))
@@ -122,7 +122,7 @@ func (h *Handler) login(c *echo.Context) error {
 
 func (h *Handler) logout(c *echo.Context) error {
 	if err := h.service.Logout(c.Request().Context(), sessionToken(c)); err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "Не удалось завершить сессию")
+		return echo.NewHTTPError(http.StatusInternalServerError, "Could not sign out")
 	}
 	c.SetCookie(newSessionCookie("", -1))
 	return c.Redirect(http.StatusSeeOther, "/")

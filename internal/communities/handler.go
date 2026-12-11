@@ -53,11 +53,11 @@ func createCommunity(c *echo.Context, service *Service) error {
 	case err == nil:
 		return c.Redirect(http.StatusSeeOther, "/r/"+form.Slug)
 	case errors.Is(err, errSlugFormat):
-		form.SlugError = "Введите от 3 до 32 строчных латинских букв, цифр или знаков подчёркивания."
+		form.SlugError = "Use 3 to 32 lowercase letters (a–z), digits, or underscores."
 	case errors.Is(err, errSlugTaken):
-		form.SlugError = "Это имя сообщества уже занято."
+		form.SlugError = "This community name is already taken."
 	case errors.Is(err, errDescriptionLength):
-		form.DescriptionError = "Введите описание длиной до 1000 символов."
+		form.DescriptionError = "Enter a description of up to 1,000 characters."
 	default:
 		return err
 	}

@@ -16,7 +16,7 @@ func TestValidUsername(t *testing.T) {
 		{name: "too short", username: "ab"},
 		{name: "too long", username: strings.Repeat("a", 33)},
 		{name: "uppercase", username: "Alice"},
-		{name: "non-ASCII", username: "алиса"},
+		{name: "non-ASCII", username: "alíce"},
 		{name: "punctuation", username: "ali-ce"},
 		{name: "whitespace", username: "alice "},
 	}
