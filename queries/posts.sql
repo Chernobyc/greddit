@@ -19,7 +19,8 @@ FROM posts
 JOIN communities ON communities.id = posts.community_id
 JOIN users ON users.id = posts.author_id
 WHERE (sqlc.narg(community_id)::bigint IS NULL OR posts.community_id = sqlc.narg(community_id))
-ORDER BY posts.created_at DESC, posts.id DESC;
+ORDER BY posts.created_at DESC, posts.id DESC
+LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset)::bigint;
 
 -- name: UpdatePost :execrows
 UPDATE posts SET title = $3, body = $4, updated_at = now()

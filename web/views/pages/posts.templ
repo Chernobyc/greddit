@@ -19,6 +19,8 @@ type FeedPage struct {
 	Path      string
 	Community *CommunityPage
 	Posts     []PostSummary
+	Page      int64
+	HasNext   bool
 }
 
 // PostSummary contains the public fields used in feeds and post headers.
@@ -67,10 +69,14 @@ templ Feed(data FeedPage) {
 		</header>
 		if len(data.Posts) == 0 {
 			<div class="empty-state">
+				if data.Page == 1 {
 						<p class="text-body-secondary mb-2">No posts yet.</p>
 					if data.Path == "/" {
 						<a class="btn btn-outline-dark btn-sm" href="/communities">Browse communities</a>
 					}
+				} else {
+					<p class="text-body-secondary mb-0">No posts on this page.</p>
+				}
 			</div>
 		} else {
 			<div class="post-list">
@@ -85,6 +91,17 @@ templ Feed(data FeedPage) {
 					</article>
 				}
 			</div>
+		}
+		if data.Page > 1 || data.HasNext {
+			<nav class="d-flex justify-content-between align-items-center gap-2 mt-4" aria-label="Feed pagination">
+				if data.Page > 1 {
+					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Page-1) }>Previous</a>
+				}
+				<span class="small text-body-secondary">Page { strconv.FormatInt(data.Page, 10) }</span>
+				if data.HasNext {
+					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Page+1) }>Next</a>
+				}
+			</nav>
 		}
 	}
 }
@@ -168,6 +185,11 @@ templ ConfirmPostDeletion(username string, form PostForm) {
 			<a class="btn btn-outline-dark" href={ postURL(form.ID, "") }>Cancel</a>
 		</form>
 	}
+}
+
+func feedURL(path string, page int64) templ.SafeURL {
+	query := "?page=" + strconv.FormatInt(page, 10)
+	return templ.URL(path + query)
 }
 
 func postURL(id int64, suffix string) templ.SafeURL {

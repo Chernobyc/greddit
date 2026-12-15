@@ -38,7 +38,7 @@ func RegisterRoutes(e *echo.Echo, service *Service, communityService *communitie
 func (h *handler) feed(c *echo.Context) error {
 	ctx := c.Request().Context()
 	user := auth.CurrentUser(c)
-	filter := FeedFilter{}
+	filter := FeedFilter{Page: 1}
 	data := pages.FeedPage{
 		Username: user.Username,
 		Heading:  "Posts",
@@ -57,7 +57,14 @@ func (h *handler) feed(c *echo.Context) error {
 		}
 	}
 
-	rows, err := h.posts.List(ctx, filter)
+	if input := c.QueryParam("page"); input != "" {
+		var err error
+		filter.Page, err = strconv.ParseInt(input, 10, 32)
+		if err != nil || filter.Page < 1 {
+			return echo.ErrBadRequest
+		}
+	}
+	rows, hasNext, err := h.posts.List(ctx, filter)
 	if err != nil {
 		return err
 	}
@@ -67,6 +74,8 @@ func (h *handler) feed(c *echo.Context) error {
 			PublishedAt: row.CreatedAt.Time,
 		})
 	}
+	data.Page = filter.Page
+	data.HasNext = hasNext
 	return webhttp.Render(c, http.StatusOK, pages.Feed(data))
 }
 

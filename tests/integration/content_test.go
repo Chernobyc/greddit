@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -69,6 +70,36 @@ func TestCommunitiesAndPosts(t *testing.T) {
 	if !strings.Contains(edited.Body.String(), updated.Get("body")) {
 		t.Fatal("edited body missing from the post")
 	}
+
+	expectResponse(t, send(http.MethodPost, "/communities", url.Values{"slug": {"python"}}, reader, false), http.StatusSeeOther, "/r/python")
+	for i := 1; i <= 20; i++ {
+		title := fmt.Sprintf("Newer publication %02d", i)
+		form := url.Values{"title": {title}, "body": {"Pagination fixture"}}
+		created := send(http.MethodPost, "/r/python/posts", form, reader, false)
+		expectResponse(t, created, http.StatusSeeOther, created.Header().Get("Location"))
+	}
+	firstPage := send(http.MethodGet, "/", nil, nil, false)
+	expectResponse(t, firstPage, http.StatusOK, "")
+	firstHTML := firstPage.Body.String()
+	if strings.Contains(firstHTML, updated.Get("title")) ||
+		!strings.Contains(firstHTML, "/?page=2") || strings.Count(firstHTML, "Newer publication") != 20 {
+		t.Fatal("first page did not contain exactly the 20 newest posts")
+	}
+	if strings.Index(firstHTML, "Newer publication 20") > strings.Index(firstHTML, "Newer publication 01") {
+		t.Fatal("first page was not ordered from newest to oldest")
+	}
+	secondPage := send(http.MethodGet, "/?page=2", nil, nil, false)
+	expectResponse(t, secondPage, http.StatusOK, "")
+	if !strings.Contains(secondPage.Body.String(), updated.Get("title")) {
+		t.Fatal("the older post was missing from page two")
+	}
+	communityFeed := send(http.MethodGet, "/r/golang", nil, nil, false)
+	expectResponse(t, communityFeed, http.StatusOK, "")
+	if !strings.Contains(communityFeed.Body.String(), updated.Get("title")) ||
+		strings.Contains(communityFeed.Body.String(), "Newer publication") {
+		t.Fatal("community feed included posts from another community")
+	}
+	expectResponse(t, send(http.MethodGet, "/?page=-1", nil, nil, false), http.StatusBadRequest, "")
 	expectResponse(t, send(http.MethodGet, location+"/delete", nil, author, false), http.StatusOK, "")
 	expectResponse(t, send(http.MethodPost, location+"/delete", nil, author, false), http.StatusSeeOther, "/r/golang")
 	expectResponse(t, send(http.MethodGet, location, nil, nil, false), http.StatusNotFound, "")

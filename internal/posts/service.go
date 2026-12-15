@@ -13,6 +13,8 @@ import (
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
 )
 
+const pageSize = 20
+
 var (
 	errPostNotFound      = errors.New("post not found")
 	errCommunityNotFound = errors.New("community not found")
@@ -34,11 +36,20 @@ func NewService(queries *sqlc.Queries) *Service {
 // FeedFilter determines which posts a page contains and how they are ordered.
 type FeedFilter struct {
 	CommunityID int64
+	Page        int64
 }
 
-// List loads all posts in reverse chronological order.
-func (s *Service) List(ctx context.Context, filter FeedFilter) ([]sqlc.ListPostsRow, error) {
-	return s.queries.ListPosts(ctx, pgtype.Int8{Int64: filter.CommunityID, Valid: filter.CommunityID != 0})
+// List loads a page and reports whether more posts are available.
+func (s *Service) List(ctx context.Context, filter FeedFilter) ([]sqlc.ListPostsRow, bool, error) {
+	rows, err := s.queries.ListPosts(ctx, sqlc.ListPostsParams{
+		CommunityID: pgtype.Int8{Int64: filter.CommunityID, Valid: filter.CommunityID != 0},
+		PageOffset:  (filter.Page - 1) * pageSize,
+		PageSize:    pageSize + 1,
+	})
+	if len(rows) > pageSize {
+		return rows[:pageSize], true, err
+	}
+	return rows, false, err
 }
 
 // Get loads the publication, community slug, and author's username.

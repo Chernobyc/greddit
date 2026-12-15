@@ -94,7 +94,14 @@ JOIN communities ON communities.id = posts.community_id
 JOIN users ON users.id = posts.author_id
 WHERE ($1::bigint IS NULL OR posts.community_id = $1)
 ORDER BY posts.created_at DESC, posts.id DESC
+LIMIT $3 OFFSET $2::bigint
 `
+
+type ListPostsParams struct {
+	CommunityID pgtype.Int8
+	PageOffset  int64
+	PageSize    int32
+}
 
 type ListPostsRow struct {
 	ID            int64
@@ -104,8 +111,8 @@ type ListPostsRow struct {
 	Author        string
 }
 
-func (q *Queries) ListPosts(ctx context.Context, communityID pgtype.Int8) ([]ListPostsRow, error) {
-	rows, err := q.db.Query(ctx, listPosts, communityID)
+func (q *Queries) ListPosts(ctx context.Context, arg ListPostsParams) ([]ListPostsRow, error) {
+	rows, err := q.db.Query(ctx, listPosts, arg.CommunityID, arg.PageOffset, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
