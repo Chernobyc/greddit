@@ -13,5 +13,16 @@ CREATE TABLE comments (
 
 CREATE INDEX comments_parent_idx ON comments (post_id, parent_id) WHERE parent_id IS NOT NULL;
 
+CREATE TABLE comment_votes (
+    comment_id bigint NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+    user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    value smallint NOT NULL CHECK (value IN (-1, 1)),
+    PRIMARY KEY (comment_id, user_id)
+);
+
+CREATE INDEX posts_author_feed_idx ON posts (author_id, created_at DESC, id DESC);
+
 -- +goose Down
+DROP INDEX posts_author_feed_idx;
+DROP TABLE comment_votes;
 DROP TABLE comments;
