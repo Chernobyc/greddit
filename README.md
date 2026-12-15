@@ -2,6 +2,21 @@
 
 Greddit is an educational web application built with Go, Echo, and templ for server-side rendering. It stores data in PostgreSQL and uses sqlc to generate the Go code for database queries.
 
+## AI-Assisted Development
+
+This project was largely developed with the assistance of OpenAI Codex. The initial implementation, tests, writing documentation and git tree rewriting were developed through an AI-assisted coding workflow using GPT-6.2 Astra (initial planning), GPT-6.2 Sol (implementation and other), GPT-6.3 Astra (git tree rewrite, follow-up planning).
+The design decisions, safety constraints, source-code investigation, review prompts, and release direction were guided by the maintainer (Chernobyc).
+
+Architectural decisions, requirements, and final code validation remain the responsibility of the maintainer (Chernobyc).
+
+The disclosure of usage is also confirmed by the commit trail. The commit pattern is created using command alies
+```sh
+git config alias.ai-commit 'commit --trailer "Assisted-by: OpenAI Codex"'
+```
+
+Information about prompts and answers is located in directory /docs/sessions
+
+
 ## Quick start for the demo
 
 **Windows 11.** Install Docker Desktop with the WSL 2 backend, then start Docker Desktop. If its menu offers **Switch to Linux containers**, select it. Open PowerShell in the extracted project folder containing `compose.yaml`. Docker Desktop runs the Linux containers directly from PowerShell without a separate Linux distribution. [Docker Desktop setup for Windows](https://docs.docker.com/desktop/setup/install/windows-install/) · [WSL 2 setup](https://docs.docker.com/desktop/features/wsl/)
