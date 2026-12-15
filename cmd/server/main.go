@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Chernobyc/greddit/internal/app"
+	"github.com/Chernobyc/greddit/internal/config"
 )
 
 func main() {
@@ -25,17 +26,22 @@ func main() {
 }
 
 func run(ctx context.Context, logger *slog.Logger) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+
 	handler := app.NewHTTPHandler(logger)
 
 	server := &http.Server{
-		Addr:              "127.0.0.1:18765",
+		Addr:              cfg.HTTPAddr,
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- server.ListenAndServe() }()
 
-	logger.Info("listening", "addr", "127.0.0.1:18765")
+	logger.Info("listening", "addr", cfg.HTTPAddr)
 	select {
 	case err := <-errCh:
 		return err
