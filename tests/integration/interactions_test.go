@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestSubscriptions(t *testing.T) {
+func TestSubscriptionsAndPostVotes(t *testing.T) {
 	send := testBrowser(t, startDatabase(t))
 	htmx := http.Header{"HX-Request": {"true"}}
 
@@ -28,7 +28,7 @@ func TestSubscriptions(t *testing.T) {
 		}
 		return location
 	}
-	publish("golang", "Using Go contexts")
+	goPost := publish("golang", "Using Go contexts")
 	publish("python", "Using Python generators")
 
 	expectResponse(t, send(http.MethodGet, "/subscriptions", nil, nil, false), http.StatusSeeOther, "/login")
@@ -62,7 +62,50 @@ func TestSubscriptions(t *testing.T) {
 	if strings.Contains(empty.Body.String(), "Using Go contexts") {
 		t.Fatal("the community remained in the feed after unsubscribing")
 	}
+
+	votePath := goPost + "/vote"
+	up := url.Values{"value": {"1"}}
+	expired := send(http.MethodPost, votePath, up, nil, false, htmx)
+	expectResponse(t, expired, http.StatusOK, "")
+	if expired.Header().Get("HX-Redirect") != "/login" {
+		t.Fatal("the HTMX request without a session did not redirect to login")
+	}
+	expectResponse(t, send(http.MethodPost, votePath, up, reader, true, htmx), http.StatusForbidden, "")
+	expectResponse(t, send(http.MethodPost, votePath, up, author, false), http.StatusSeeOther, goPost)
+
+	cases := []struct{ value, score, pressed string }{
+		{value: "1", score: "2", pressed: "true"},
+		{value: "1", score: "2", pressed: "true"},
+		{value: "-1", score: "0", pressed: "true"},
+		{value: "0", score: "1", pressed: "false"},
+		{value: "0", score: "1", pressed: "false"},
+	}
+	for _, tc := range cases {
+		fragment := send(http.MethodPost, votePath, url.Values{"value": {tc.value}}, reader, false, htmx)
+		expectFragment(t, fragment, votePath)
+		html := fragment.Body.String()
+		if !strings.Contains(html, `aria-label="Score">`+tc.score+"</output>") ||
+			!strings.Contains(html, `aria-pressed="`+tc.pressed+`"`) ||
+			(tc.pressed == "false" && strings.Contains(html, `aria-pressed="true"`)) {
+			t.Fatalf("vote %s returned unexpected score or selected state: %s", tc.value, html)
+		}
+	}
+	expectResponse(t, send(http.MethodPost, votePath, url.Values{"value": {"2"}}, reader, false), http.StatusUnprocessableEntity, "")
+	expectResponse(t, send(http.MethodPost, "/posts/999999/vote", up, reader, false), http.StatusNotFound, "")
 	expectResponse(t, send(http.MethodGet, "/static/htmx.min.js", nil, nil, false), http.StatusOK, "")
+
+	for _, tc := range []struct{ path, first string }{
+		{path: "/", first: "Using Python generators"},
+		{path: "/?sort=top", first: "Using Go contexts"},
+	} {
+		res := send(http.MethodGet, tc.path, nil, nil, false)
+		expectResponse(t, res, http.StatusOK, "")
+		html := res.Body.String()
+		goIndex, pythonIndex := strings.Index(html, "Using Go contexts"), strings.Index(html, "Using Python generators")
+		if goIndex == -1 || pythonIndex == -1 || (goIndex < pythonIndex) != (tc.first == "Using Go contexts") {
+			t.Fatalf("unexpected order in %s", tc.path)
+		}
+	}
 }
 
 func expectFragment(t *testing.T, res *httptest.ResponseRecorder, action string) {

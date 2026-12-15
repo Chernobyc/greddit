@@ -22,6 +22,7 @@ type FeedPage struct {
 	Posts     []PostSummary
 	Page      int64
 	HasNext   bool
+	Sort      string
 }
 
 // PostSummary contains the public fields used in feeds and post headers.
@@ -31,6 +32,8 @@ type PostSummary struct {
 	Community    string
 	Author       string
 	PublishedAt  time.Time
+	Score        int64
+	ViewerVote   int16
 }
 
 // PostPage contains the full text and available author actions.
@@ -69,6 +72,22 @@ templ Feed(data FeedPage) {
 				</div>
 			}
 		</header>
+		<div class="feed-toolbar">
+			<nav class="feed-sort" aria-label="Sort posts">
+				<a
+					href={ templ.URL(data.Path) }
+					if data.Sort == "new" {
+						aria-current="true"
+					}
+				>New</a>
+				<a
+					href={ templ.URL(data.Path + "?sort=top") }
+					if data.Sort == "top" {
+						aria-current="true"
+					}
+				>Top</a>
+			</nav>
+		</div>
 		if len(data.Posts) == 0 {
 			<div class="empty-state">
 				if data.Page == 1 {
@@ -88,6 +107,9 @@ templ Feed(data FeedPage) {
 			<div class="post-list">
 				for _, post := range data.Posts {
 					<article class="feed-card">
+						<div class="feed-vote">
+							@VoteControl(string(postURL(post.ID, "/vote")), post.Score, post.ViewerVote, data.Username != "")
+						</div>
 						<div class="feed-card-content">
 							@postMetadata(post)
 							<h2 class="post-title">
@@ -101,11 +123,11 @@ templ Feed(data FeedPage) {
 		if data.Page > 1 || data.HasNext {
 			<nav class="d-flex justify-content-between align-items-center gap-2 mt-4" aria-label="Feed pagination">
 				if data.Page > 1 {
-					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Page-1) }>Previous</a>
+					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Sort, data.Page-1) }>Previous</a>
 				}
 				<span class="small text-body-secondary">Page { strconv.FormatInt(data.Page, 10) }</span>
 				if data.HasNext {
-					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Page+1) }>Next</a>
+					<a class="btn btn-outline-dark btn-sm" href={ feedURL(data.Path, data.Sort, data.Page+1) }>Next</a>
 				}
 			</nav>
 		}
@@ -119,6 +141,7 @@ templ SinglePost(username string, post PostPage) {
 			<h1 class="text-break">{ post.Title }</h1>
 			<p class="post-text mb-0">{ post.Body }</p>
 			<div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+				@VoteControl(string(postURL(post.ID, "/vote")), post.Score, post.ViewerVote, username != "")
 				if post.CanEdit {
 					<a class="btn btn-outline-dark btn-sm" href={ postURL(post.ID, "/edit") }>Edit</a>
 					<a class="btn btn-outline-danger btn-sm" href={ postURL(post.ID, "/delete") }>Delete</a>
@@ -193,8 +216,11 @@ templ ConfirmPostDeletion(username string, form PostForm) {
 	}
 }
 
-func feedURL(path string, page int64) templ.SafeURL {
+func feedURL(path, sort string, page int64) templ.SafeURL {
 	query := "?page=" + strconv.FormatInt(page, 10)
+	if sort == "top" {
+		query += "&sort=top"
+	}
 	return templ.URL(path + query)
 }
 

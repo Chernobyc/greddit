@@ -39,6 +39,7 @@ type FeedFilter struct {
 	CommunityID       int64
 	Page              int64
 	SubscriptionsOnly bool
+	SortByScore       bool
 }
 
 // List loads a page and reports whether more posts are available.
@@ -47,6 +48,7 @@ func (s *Service) List(ctx context.Context, filter FeedFilter) ([]sqlc.ListPosts
 		ViewerID:          filter.ViewerID,
 		CommunityID:       pgtype.Int8{Int64: filter.CommunityID, Valid: filter.CommunityID != 0},
 		SubscriptionsOnly: filter.SubscriptionsOnly,
+		SortByScore:       filter.SortByScore,
 		PageOffset:        (filter.Page - 1) * pageSize,
 		PageSize:          pageSize + 1,
 	})
