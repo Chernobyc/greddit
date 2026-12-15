@@ -56,3 +56,7 @@ tasks:
   test:integration:
     cmds:
       - go test -tags=integration -count=1 ./tests/integration/...
+
+  docs:
+    cmds:
+      - go run golang.org/x/pkgsite/cmd/pkgsite@v0.5.1-0.20260922211447-576a1856caef -http=127.0.0.1:6060 .
