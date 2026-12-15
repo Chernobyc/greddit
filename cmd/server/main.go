@@ -46,7 +46,10 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return errors.New("database connection failed")
 	}
 
-	handler := app.NewHTTPHandler(logger)
+	handler, err := app.NewHTTPHandler(pool, logger)
+	if err != nil {
+		return err
+	}
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,

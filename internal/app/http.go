@@ -1,19 +1,25 @@
+// Package app wires Greddit's HTTP routes and middleware around the database pool.
 package app
 
 import (
 	"log/slog"
 	"net/http"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
+	"github.com/Chernobyc/greddit/internal/auth"
+	"github.com/Chernobyc/greddit/internal/database/sqlc"
 	"github.com/Chernobyc/greddit/internal/webhttp"
 	"github.com/Chernobyc/greddit/web/static"
 	"github.com/Chernobyc/greddit/web/views/pages"
 )
 
-// NewHTTPHandler registers the application routes.
-func NewHTTPHandler(logger *slog.Logger) http.Handler {
+// NewHTTPHandler builds the handler used by the server and integration tests.
+func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, error) {
+	queries := sqlc.New(pool)
+	accounts := auth.NewHandler(auth.NewService(queries))
 	e := echo.New()
 	e.Logger = logger
 	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
@@ -29,9 +35,12 @@ func NewHTTPHandler(logger *slog.Logger) http.Handler {
 		},
 	}))
 	e.Use(middleware.Recover())
-	e.StaticFS("/static", static.Files)
+	accounts.RegisterRoutes(e)
+
 	e.GET("/", func(c *echo.Context) error {
 		return webhttp.Render(c, http.StatusOK, pages.Home())
 	})
-	return e
+	e.StaticFS("/static", static.Files)
+
+	return http.NewCrossOriginProtection().Handler(e), nil
 }

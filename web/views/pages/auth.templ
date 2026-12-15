@@ -1,0 +1,36 @@
+package pages
+
+type AuthForm struct {
+	Username      string
+	UsernameError string
+	PasswordError string
+}
+
+templ Register(form AuthForm) {
+	@authPage("Sign up", "/register", "Create account", "new-password", form)
+}
+
+templ authPage(title, action, submit, passwordAutocomplete string, form AuthForm) {
+	@layout(title+" · Greddit", "", "") {
+		<div class="panel auth-panel">
+			<h1 class="page-title mb-4">{ title }</h1>
+			<form class="d-grid gap-3" method="post" action={ templ.SafeURL(action) }>
+				<div>
+					<label class="form-label" for="username">Username</label>
+					<input class="form-control" id="username" name="username" autocomplete="username" value={ form.Username } required/>
+					if form.UsernameError != "" {
+						<span class="text-danger small" role="alert">{ form.UsernameError }</span>
+					}
+				</div>
+				<div>
+					<label class="form-label" for="password">Password</label>
+					<input class="form-control" id="password" name="password" type="password" autocomplete={ passwordAutocomplete } required/>
+					if form.PasswordError != "" {
+						<span class="text-danger small" role="alert">{ form.PasswordError }</span>
+					}
+				</div>
+				<button class="btn btn-dark" type="submit">{ submit }</button>
+			</form>
+		</div>
+	}
+}
