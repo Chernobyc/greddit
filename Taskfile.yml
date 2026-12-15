@@ -30,6 +30,12 @@ tasks:
       - sqlc generate
       - templ generate
 
+  seed:
+    requires:
+      vars: [DATABASE_URL]
+    cmds:
+      - go run ./cmd/seed --local-demo
+
   run:
     cmds:
       - go run ./cmd/server
