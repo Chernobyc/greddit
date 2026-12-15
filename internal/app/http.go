@@ -10,6 +10,7 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 
 	"github.com/Chernobyc/greddit/internal/auth"
+	"github.com/Chernobyc/greddit/internal/communities"
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
 	"github.com/Chernobyc/greddit/internal/webhttp"
 	"github.com/Chernobyc/greddit/web/static"
@@ -41,7 +42,9 @@ func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, erro
 	e.Use(middleware.Recover())
 	e.Use(accounts.LoadUser)
 	accounts.RegisterRoutes(e)
+	communityService := communities.NewService(queries)
 
+	communities.RegisterRoutes(e, communityService)
 	e.GET("/", func(c *echo.Context) error {
 		return webhttp.Render(c, http.StatusOK, pages.Home(auth.CurrentUser(c).Username))
 	})

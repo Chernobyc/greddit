@@ -1,0 +1,80 @@
+package pages
+
+// CommunityLink is the public name and description shown in the directory.
+type CommunityLink struct {
+	Slug        string
+	Description string
+}
+
+// CommunityForm carries submitted values and validation errors.
+type CommunityForm struct {
+	Slug             string
+	Description      string
+	SlugError        string
+	DescriptionError string
+}
+
+templ CommunityDirectory(username string, items []CommunityLink) {
+	@layout("All communities · Greddit", username, "/communities") {
+		<header class="feed-banner mb-3">
+			<h1>All communities</h1>
+			if username != "" {
+				<a class="btn btn-dark" href="/communities/new">Create community</a>
+			}
+		</header>
+		if len(items) == 0 {
+			<div class="empty-state text-body-secondary">No communities yet.</div>
+		} else {
+			<div class="panel directory">
+				for _, item := range items {
+					<a class="directory-link" href={ templ.URL("/r/" + item.Slug) }>
+						<span class="community-mark" aria-hidden="true">#</span>
+						<div>
+							<span class="fw-semibold text-break">r/{ item.Slug }</span>
+							if item.Description != "" {
+								<p class="post-text text-body-secondary small mb-0 mt-1">{ item.Description }</p>
+							}
+						</div>
+						<span class="text-body-secondary" aria-hidden="true">→</span>
+					</a>
+				}
+			</div>
+		}
+	}
+}
+
+templ NewCommunity(username string, form CommunityForm) {
+	@layout("Create community · Greddit", username, "/communities") {
+		<a class="link-secondary" href="/communities">All communities</a>
+		<h1 class="page-title mt-3 mb-4">Create community</h1>
+		<form class="panel form-panel" method="post" action="/communities">
+			<div class="mb-3">
+				<label class="form-label" for="slug">Name</label>
+				<div class="input-group">
+					<span class="input-group-text" id="slug-prefix">r/</span>
+					<input class="form-control" id="slug" name="slug" value={ form.Slug } aria-describedby="slug-prefix slug-help" required/>
+				</div>
+				<div class="form-text" id="slug-help">Use 3 to 32 lowercase letters (a–z), digits, or underscores.</div>
+				if form.SlugError != "" {
+					<p class="text-danger small mt-1 mb-0" role="alert">{ form.SlugError }</p>
+				}
+			</div>
+			<div class="mb-3">
+				<label class="form-label" for="description">Description</label>
+				<textarea class="form-control" id="description" name="description" rows="4">{ form.Description }</textarea>
+				if form.DescriptionError != "" {
+					<p class="text-danger small mt-1 mb-0" role="alert">{ form.DescriptionError }</p>
+				}
+			</div>
+			<button class="btn btn-dark align-self-start" type="submit">Create community</button>
+		</form>
+	}
+}
+
+templ Community(username, slug, description, creator string) {
+    @layout("r/"+slug, username, "/communities") {
+        <h1>r/{ slug }</h1>
+        <p class="post-text">{ description }</p>
+        <p>Created by @authorLink(creator)</p>
+    }
+}

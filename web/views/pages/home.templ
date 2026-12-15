@@ -35,7 +35,14 @@ templ layout(title, username, activeSection string) {
 				<aside class="site-sidebar">
 					<nav class="section-nav" aria-label="Main navigation">
 						@sectionLink("/", "⌂", "Home", activeSection == "/")
+						@sectionLink("/communities", "#", "Communities", activeSection == "/communities")
 					</nav>
+					if username != "" && activeSection != "/communities" {
+						<a class="sidebar-create" href="/communities/new">
+							<span class="nav-icon" aria-hidden="true">+</span>
+							Create community
+						</a>
+					}
 				</aside>
 				<main id="main" class="content" tabindex="-1">
 					{ children... }
@@ -56,6 +63,10 @@ templ sectionLink(path, icon, label string, active bool) {
 		<span class="nav-icon" aria-hidden="true">{ icon }</span>
 		{ label }
 	</a>
+}
+
+templ authorLink(username string) {
+	<span>u/{ username }</span>
 }
 
 templ Home(username string) {
