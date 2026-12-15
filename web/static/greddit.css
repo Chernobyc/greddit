@@ -1,0 +1,25 @@
+body {
+  background: #f6f7f8;
+}
+
+.site-frame {
+  max-width: 960px;
+  margin: auto;
+  padding: 1rem;
+}
+
+.site-header-inner, .section-nav, .account-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.section-nav {
+  justify-content: flex-start;
+  margin-bottom: 1rem;
+}
+
+.post-text {
+  white-space: pre-wrap;
+}

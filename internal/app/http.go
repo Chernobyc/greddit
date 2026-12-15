@@ -6,6 +6,10 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
+
+	"github.com/Chernobyc/greddit/internal/webhttp"
+	"github.com/Chernobyc/greddit/web/static"
+	"github.com/Chernobyc/greddit/web/views/pages"
 )
 
 // NewHTTPHandler registers the application routes.
@@ -25,8 +29,9 @@ func NewHTTPHandler(logger *slog.Logger) http.Handler {
 		},
 	}))
 	e.Use(middleware.Recover())
+	e.StaticFS("/static", static.Files)
 	e.GET("/", func(c *echo.Context) error {
-		return c.String(http.StatusOK, "Greddit")
+		return webhttp.Render(c, http.StatusOK, pages.Home())
 	})
 	return e
 }

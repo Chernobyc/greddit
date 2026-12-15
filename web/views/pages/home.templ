@@ -1,0 +1,54 @@
+package pages
+
+templ layout(title, username, activeSection string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title }</title>
+			<link rel="stylesheet" href="/static/bootstrap.min.css"/>
+			<link rel="stylesheet" href="/static/greddit.css"/>
+		</head>
+		<body>
+			<a class="visually-hidden-focusable skip-link" href="#main">Skip to content</a>
+			<header class="site-header">
+				<div class="site-frame site-header-inner">
+					<a class="brand" href="/">
+						<span class="brand-mark" aria-hidden="true">g</span>
+						Greddit
+					</a>
+				</div>
+			</header>
+			<div class="site-frame site-shell">
+				<aside class="site-sidebar">
+					<nav class="section-nav" aria-label="Main navigation">
+						@sectionLink("/", "⌂", "Home", activeSection == "/")
+					</nav>
+				</aside>
+				<main id="main" class="content" tabindex="-1">
+					{ children... }
+				</main>
+			</div>
+		</body>
+	</html>
+}
+
+templ sectionLink(path, icon, label string, active bool) {
+	<a
+		class="section-link"
+		href={ templ.URL(path) }
+		if active {
+			aria-current="page"
+		}
+	>
+		<span class="nav-icon" aria-hidden="true">{ icon }</span>
+		{ label }
+	</a>
+}
+
+templ Home() {
+	@layout("Greddit", "", "/") {
+		<h1>Greddit</h1>
+	}
+}
