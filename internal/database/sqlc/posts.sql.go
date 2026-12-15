@@ -100,18 +100,20 @@ CROSS JOIN LATERAL (
     WHERE post_votes.post_id = posts.id
 ) AS votes
 WHERE ($2::bigint IS NULL OR posts.community_id = $2)
-  AND (NOT $3::boolean OR EXISTS (
+  AND ($3::bigint IS NULL OR posts.author_id = $3)
+  AND (NOT $4::boolean OR EXISTS (
       SELECT 1 FROM subscriptions
       WHERE subscriptions.user_id = $1 AND subscriptions.community_id = posts.community_id
   ))
-ORDER BY CASE WHEN $4::boolean THEN votes.score END DESC,
+ORDER BY CASE WHEN $5::boolean THEN votes.score END DESC,
          posts.created_at DESC, posts.id DESC
-LIMIT $6 OFFSET $5::bigint
+LIMIT $7 OFFSET $6::bigint
 `
 
 type ListPostsParams struct {
 	ViewerID          int64
 	CommunityID       pgtype.Int8
+	AuthorID          pgtype.Int8
 	SubscriptionsOnly bool
 	SortByScore       bool
 	PageOffset        int64
@@ -133,6 +135,7 @@ func (q *Queries) ListPosts(ctx context.Context, arg ListPostsParams) ([]ListPos
 	rows, err := q.db.Query(ctx, listPosts,
 		arg.ViewerID,
 		arg.CommunityID,
+		arg.AuthorID,
 		arg.SubscriptionsOnly,
 		arg.SortByScore,
 		arg.PageOffset,

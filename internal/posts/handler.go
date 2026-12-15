@@ -22,13 +22,14 @@ type handler struct {
 	comments    *comments.Service
 }
 
-// RegisterRoutes adds the public feeds, post pages, and author-only forms to Echo.
+// RegisterRoutes adds the public feeds, post pages, profiles, and author-only forms to Echo.
 func RegisterRoutes(e *echo.Echo, service *Service, communityService *communities.Service, commentService *comments.Service) {
 	h := handler{posts: service, communities: communityService, comments: commentService}
 	formLimit := middleware.BodyLimit(128 * 1024)
 
 	e.GET("/", h.feed)
 	e.GET("/subscriptions", h.feed, auth.RequireUser)
+	e.GET("/u/:username", h.feed)
 	e.GET("/r/:slug", h.feed)
 	e.GET("/r/:slug/posts/new", h.newPost, auth.RequireUser)
 	e.POST("/r/:slug/posts", h.createPost, auth.RequireUser, formLimit)
@@ -70,6 +71,15 @@ func (h *handler) feed(c *echo.Context) error {
 				return err
 			}
 		}
+	}
+
+	if username := c.Param("username"); username != "" {
+		author, err := h.posts.GetAuthor(ctx, username)
+		if err != nil {
+			return httpError(err)
+		}
+		filter.AuthorID = author.ID
+		data.Heading, data.Path = "u/"+author.Username, "/u/"+author.Username
 	}
 
 	switch c.QueryParam("sort") {
@@ -262,7 +272,7 @@ func postPath(id int64) string {
 
 func httpError(err error) error {
 	switch {
-	case errors.Is(err, errPostNotFound), errors.Is(err, errCommunityNotFound), errors.Is(err, communities.ErrNotFound):
+	case errors.Is(err, errAuthorNotFound), errors.Is(err, errPostNotFound), errors.Is(err, errCommunityNotFound), errors.Is(err, communities.ErrNotFound):
 		return echo.ErrNotFound
 	case errors.Is(err, errNotAuthor):
 		return echo.ErrForbidden

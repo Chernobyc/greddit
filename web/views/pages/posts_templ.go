@@ -22,7 +22,7 @@ type CommunityPage struct {
 	Subscribed  bool
 }
 
-// FeedPage contains one page of the post feed.
+// FeedPage contains one page of the global, community, subscriptions, or author feed.
 type FeedPage struct {
 	Username  string
 	Heading   string

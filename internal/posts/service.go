@@ -16,6 +16,7 @@ import (
 const pageSize = 20
 
 var (
+	errAuthorNotFound    = errors.New("author not found")
 	errPostNotFound      = errors.New("post not found")
 	errCommunityNotFound = errors.New("community not found")
 	errNotAuthor         = errors.New("user is not the author")
@@ -37,6 +38,7 @@ func NewService(queries *sqlc.Queries) *Service {
 type FeedFilter struct {
 	ViewerID          int64
 	CommunityID       int64
+	AuthorID          int64
 	Page              int64
 	SubscriptionsOnly bool
 	SortByScore       bool
@@ -47,6 +49,7 @@ func (s *Service) List(ctx context.Context, filter FeedFilter) ([]sqlc.ListPosts
 	rows, err := s.queries.ListPosts(ctx, sqlc.ListPostsParams{
 		ViewerID:          filter.ViewerID,
 		CommunityID:       pgtype.Int8{Int64: filter.CommunityID, Valid: filter.CommunityID != 0},
+		AuthorID:          pgtype.Int8{Int64: filter.AuthorID, Valid: filter.AuthorID != 0},
 		SubscriptionsOnly: filter.SubscriptionsOnly,
 		SortByScore:       filter.SortByScore,
 		PageOffset:        (filter.Page - 1) * pageSize,
@@ -56,6 +59,15 @@ func (s *Service) List(ctx context.Context, filter FeedFilter) ([]sqlc.ListPosts
 		return rows[:pageSize], true, err
 	}
 	return rows, false, err
+}
+
+// GetAuthor loads the public identity used to display a user's publications.
+func (s *Service) GetAuthor(ctx context.Context, username string) (sqlc.GetPublicUserRow, error) {
+	author, err := s.queries.GetPublicUser(ctx, username)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = errAuthorNotFound
+	}
+	return author, err
 }
 
 // Get loads the publication, community slug, and author's username.

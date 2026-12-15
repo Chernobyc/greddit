@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestDiscussions(t *testing.T) {
+func TestDiscussionsAndProfiles(t *testing.T) {
 	pool := startDatabase(t)
 	send := testBrowser(t, pool)
 	htmx := http.Header{"HX-Request": {"true"}}
@@ -62,15 +62,23 @@ func TestDiscussions(t *testing.T) {
 	expectResponse(t, discussion, http.StatusOK, "")
 	html := discussion.Body.String()
 	if !strings.Contains(html, "Root &lt;b&gt;literal&lt;/b&gt; text") ||
-		!strings.Contains(html, "Reader&#39;s reply") ||
+		!strings.Contains(html, "Reader&#39;s reply") || !strings.Contains(html, `href="/u/reader"`) ||
 		!strings.Contains(html, `id="comment-`+reply+`"`) {
-		t.Fatal("discussion did not show the root and reply")
+		t.Fatal("discussion did not show the root, reply, and author link")
 	}
 	feed := send(http.MethodGet, "/", nil, nil, false)
 	expectResponse(t, feed, http.StatusOK, "")
 	if !strings.Contains(feed.Body.String(), "Comments: 2") {
 		t.Fatal("feed did not show the total number of comments")
 	}
+	profile := send(http.MethodGet, "/u/writer", nil, nil, false)
+	expectResponse(t, profile, http.StatusOK, "")
+	profileHTML := profile.Body.String()
+	if !strings.Contains(profileHTML, "u/writer") || !strings.Contains(profileHTML, "Writer&#39;s post") ||
+		strings.Contains(profileHTML, "Reader&#39;s post") {
+		t.Fatal("public profile did not filter posts by author")
+	}
+	expectResponse(t, send(http.MethodGet, "/u/missing", nil, nil, false), http.StatusNotFound, "")
 
 	edited := url.Values{"body": {"Updated root comment"}}
 	expectResponse(t, send(http.MethodGet, rootURL+"/edit", nil, writer, false), http.StatusOK, "")

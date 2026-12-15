@@ -24,7 +24,10 @@ templ layout(title, username, activeSection string) {
 							<a class="btn btn-outline-dark btn-sm" href="/login">Sign in</a>
 							<a class="btn btn-dark btn-sm" href="/register">Sign up</a>
 						} else {
+							<a class="account-profile" href={ templ.URL("/u/" + username) }>
+								<span class="account-avatar" aria-hidden="true">u/</span>
 								<span>u/{ username }</span>
+							</a>
 							<form method="post" action="/logout">
 								<button type="submit" class="btn btn-outline-dark btn-sm">Sign out</button>
 							</form>
@@ -70,5 +73,5 @@ templ sectionLink(path, icon, label string, active bool) {
 }
 
 templ authorLink(username string) {
-	<span>u/{ username }</span>
+	<a class="author-link" href={ templ.URL("/u/" + username) }>u/{ username }</a>
 }

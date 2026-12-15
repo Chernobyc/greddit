@@ -26,6 +26,7 @@ CROSS JOIN LATERAL (
     WHERE post_votes.post_id = posts.id
 ) AS votes
 WHERE (sqlc.narg(community_id)::bigint IS NULL OR posts.community_id = sqlc.narg(community_id))
+  AND (sqlc.narg(author_id)::bigint IS NULL OR posts.author_id = sqlc.narg(author_id))
   AND (NOT sqlc.arg(subscriptions_only)::boolean OR EXISTS (
       SELECT 1 FROM subscriptions
       WHERE subscriptions.user_id = sqlc.arg(viewer_id) AND subscriptions.community_id = posts.community_id
