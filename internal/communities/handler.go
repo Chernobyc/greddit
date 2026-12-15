@@ -12,18 +12,8 @@ import (
 	"github.com/Chernobyc/greddit/web/views/pages"
 )
 
-// RegisterRoutes adds the community directory, creation form, and detail page.
+// RegisterRoutes adds the community directory and creation form.
 func RegisterRoutes(e *echo.Echo, service *Service) {
-	e.GET("/r/:slug", func(c *echo.Context) error {
-		community, err := service.Get(c.Request().Context(), c.Param("slug"))
-		if errors.Is(err, ErrNotFound) {
-			return echo.ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		return webhttp.Render(c, http.StatusOK, pages.Community(auth.CurrentUser(c).Username, community.Slug, community.Description, community.Creator))
-	})
 	e.GET("/communities", func(c *echo.Context) error {
 		communities, err := service.List(c.Request().Context())
 		if err != nil {

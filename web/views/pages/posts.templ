@@ -1,0 +1,152 @@
+package pages
+
+import (
+	"strconv"
+	"time"
+)
+
+// CommunityPage contains the public community details shown above its feed.
+type CommunityPage struct {
+	Slug        string
+	Description string
+	Creator     string
+}
+
+// FeedPage contains one page of the post feed.
+type FeedPage struct {
+	Username  string
+	Heading   string
+	Path      string
+	Community *CommunityPage
+	Posts     []PostSummary
+}
+
+// PostSummary contains the public fields used in feeds and post headers.
+type PostSummary struct {
+	ID           int64
+	Title        string
+	Community    string
+	Author       string
+	PublishedAt  time.Time
+}
+
+// PostPage contains the full text and available author actions.
+type PostPage struct {
+	PostSummary
+	Body    string
+}
+
+// PostForm carries editor values and field errors for a new post.
+type PostForm struct {
+	Community  string
+	Title      string
+	Body       string
+	TitleError string
+	BodyError  string
+}
+
+templ Feed(data FeedPage) {
+	@layout(data.Heading+" · Greddit", data.Username, feedSection(data)) {
+		<header class="feed-banner">
+			<div class="feed-banner-copy">
+				<h1>{ data.Heading }</h1>
+				if data.Community != nil {
+					if data.Community.Description != "" {
+						<p class="post-text feed-description mt-2 mb-0">{ data.Community.Description }</p>
+					}
+					<p class="feed-byline small mt-2 mb-0">Created by @authorLink(data.Community.Creator)</p>
+				}
+			</div>
+			if data.Community != nil && data.Username != "" {
+				<div class="d-flex flex-wrap gap-2">
+					<a class="btn btn-dark" href={ templ.URL(data.Path + "/posts/new") }>Create post</a>
+				</div>
+			}
+		</header>
+		if len(data.Posts) == 0 {
+			<div class="empty-state">
+						<p class="text-body-secondary mb-2">No posts yet.</p>
+					if data.Path == "/" {
+						<a class="btn btn-outline-dark btn-sm" href="/communities">Browse communities</a>
+					}
+			</div>
+		} else {
+			<div class="post-list">
+				for _, post := range data.Posts {
+					<article class="feed-card">
+						<div class="feed-card-content">
+							@postMetadata(post)
+							<h2 class="post-title">
+								<a href={ postURL(post.ID, "") }>{ post.Title }</a>
+							</h2>
+						</div>
+					</article>
+				}
+			</div>
+		}
+	}
+}
+
+templ SinglePost(username string, post PostPage) {
+	@layout(post.Title+" · Greddit", username, "/communities") {
+		<article class="post-detail">
+			@postMetadata(post.PostSummary)
+			<h1 class="text-break">{ post.Title }</h1>
+			<p class="post-text mb-0">{ post.Body }</p>
+		</article>
+	}
+}
+
+templ postMetadata(post PostSummary) {
+	<p class="post-meta">
+		<a class="post-community" href={ templ.URL("/r/" + post.Community) }>
+			<span class="community-mark" aria-hidden="true">#</span>
+			<span>r/{ post.Community }</span>
+		</a>
+		<span aria-hidden="true">·</span>
+		@authorLink(post.Author)
+		<span aria-hidden="true">·</span>
+		<time datetime={ post.PublishedAt.Format(time.RFC3339) }>{ post.PublishedAt.Format("02.01.2006 15:04") }</time>
+	</p>
+}
+
+func feedSection(data FeedPage) string {
+	switch {
+	case data.Community != nil:
+		return "/communities"
+	case data.Path == "/":
+		return data.Path
+	default:
+		return ""
+	}
+}
+
+templ PostEditor(username string, form PostForm) {
+	@layout("Create post"+" · Greddit", username, "/communities") {
+		<a class="link-secondary" href={ templ.URL("/r/" + form.Community) }>r/{ form.Community }</a>
+		<h1 class="page-title mt-3 mb-4">{ "Create post" }</h1>
+		<form class="panel form-panel d-grid gap-2" method="post" action={ templ.URL("/r/" + form.Community + "/posts") }>
+			<div class="mb-3">
+				<label class="form-label" for="title">Title</label>
+				<input class="form-control" id="title" name="title" value={ form.Title } required/>
+				if form.TitleError != "" {
+					<p class="text-danger small mt-1 mb-0" role="alert">{ form.TitleError }</p>
+				}
+			</div>
+			<div class="mb-3">
+				<label class="form-label" for="body">Body</label>
+				<textarea class="form-control" id="body" name="body" rows="8" required>{ form.Body }</textarea>
+				if form.BodyError != "" {
+					<p class="text-danger small mt-1 mb-0" role="alert">{ form.BodyError }</p>
+				}
+			</div>
+			<button class="btn btn-dark me-auto" type="submit">
+					Publish
+			</button>
+		</form>
+	}
+}
+
+func postURL(id int64, suffix string) templ.SafeURL {
+	return templ.URL("/posts/" + strconv.FormatInt(id, 10) + suffix)
+}

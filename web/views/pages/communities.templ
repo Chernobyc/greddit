@@ -70,11 +70,3 @@ templ NewCommunity(username string, form CommunityForm) {
 		</form>
 	}
 }
-
-templ Community(username, slug, description, creator string) {
-    @layout("r/"+slug, username, "/communities") {
-        <h1>r/{ slug }</h1>
-        <p class="post-text">{ description }</p>
-        <p>Created by @authorLink(creator)</p>
-    }
-}

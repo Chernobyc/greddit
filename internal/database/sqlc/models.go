@@ -16,6 +16,16 @@ type Community struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type Post struct {
+	ID          int64
+	CommunityID int64
+	AuthorID    int64
+	Title       string
+	Body        string
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type Session struct {
 	TokenHash []byte
 	UserID    int64

@@ -68,9 +68,3 @@ templ sectionLink(path, icon, label string, active bool) {
 templ authorLink(username string) {
 	<span>u/{ username }</span>
 }
-
-templ Home(username string) {
-	@layout("Greddit", username, "/") {
-		<h1>Greddit</h1>
-	}
-}

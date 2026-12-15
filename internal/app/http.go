@@ -12,9 +12,8 @@ import (
 	"github.com/Chernobyc/greddit/internal/auth"
 	"github.com/Chernobyc/greddit/internal/communities"
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
-	"github.com/Chernobyc/greddit/internal/webhttp"
+	"github.com/Chernobyc/greddit/internal/posts"
 	"github.com/Chernobyc/greddit/web/static"
-	"github.com/Chernobyc/greddit/web/views/pages"
 )
 
 // NewHTTPHandler builds the handler used by the server and integration tests.
@@ -43,11 +42,10 @@ func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, erro
 	e.Use(accounts.LoadUser)
 	accounts.RegisterRoutes(e)
 	communityService := communities.NewService(queries)
+	postService := posts.NewService(queries)
 
 	communities.RegisterRoutes(e, communityService)
-	e.GET("/", func(c *echo.Context) error {
-		return webhttp.Render(c, http.StatusOK, pages.Home(auth.CurrentUser(c).Username))
-	})
+	posts.RegisterRoutes(e, postService, communityService)
 	e.StaticFS("/static", static.Files)
 
 	return http.NewCrossOriginProtection().Handler(e), nil

@@ -1,0 +1,156 @@
+package posts
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
+
+	"github.com/Chernobyc/greddit/internal/auth"
+	"github.com/Chernobyc/greddit/internal/communities"
+	"github.com/Chernobyc/greddit/internal/webhttp"
+	"github.com/Chernobyc/greddit/web/views/pages"
+)
+
+type handler struct {
+	posts       *Service
+	communities *communities.Service
+}
+
+// RegisterRoutes adds the public feeds, post pages, and the publication form to Echo.
+func RegisterRoutes(e *echo.Echo, service *Service, communityService *communities.Service) {
+	h := handler{posts: service, communities: communityService}
+	formLimit := middleware.BodyLimit(128 * 1024)
+
+	e.GET("/", h.feed)
+	e.GET("/r/:slug", h.feed)
+	e.GET("/r/:slug/posts/new", h.newPost, auth.RequireUser)
+	e.POST("/r/:slug/posts", h.createPost, auth.RequireUser, formLimit)
+	e.GET("/posts/:id", h.showPost)
+}
+
+func (h *handler) feed(c *echo.Context) error {
+	ctx := c.Request().Context()
+	user := auth.CurrentUser(c)
+	filter := FeedFilter{}
+	data := pages.FeedPage{
+		Username: user.Username,
+		Heading:  "Posts",
+		Path:     "/",
+	}
+	if slug := c.Param("slug"); slug != "" {
+		community, err := h.communities.Get(ctx, slug)
+		if err != nil {
+			return httpError(err)
+		}
+		filter.CommunityID = community.ID
+		data.Heading = "r/" + community.Slug
+		data.Path = "/r/" + community.Slug
+		data.Community = &pages.CommunityPage{
+			Slug: community.Slug, Description: community.Description, Creator: community.Creator,
+		}
+	}
+
+	rows, err := h.posts.List(ctx, filter)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		data.Posts = append(data.Posts, pages.PostSummary{
+			ID: row.ID, Title: row.Title, Author: row.Author, Community: row.CommunitySlug,
+			PublishedAt: row.CreatedAt.Time,
+		})
+	}
+	return webhttp.Render(c, http.StatusOK, pages.Feed(data))
+}
+
+func (h *handler) newPost(c *echo.Context) error {
+	community, err := h.communities.Get(c.Request().Context(), c.Param("slug"))
+	if err != nil {
+		return httpError(err)
+	}
+	return webhttp.Render(c, http.StatusOK, pages.PostEditor(auth.CurrentUser(c).Username, pages.PostForm{
+		Community: community.Slug,
+	}))
+}
+
+func (h *handler) createPost(c *echo.Context) error {
+	ctx := c.Request().Context()
+	community, err := h.communities.Get(ctx, c.Param("slug"))
+	if err != nil {
+		return httpError(err)
+	}
+	form := pages.PostForm{Community: community.Slug}
+	if err := readPostForm(c, &form); err != nil {
+		return err
+	}
+	user := auth.CurrentUser(c)
+	id, err := h.posts.Create(ctx, form.Community, user.ID, form.Title, form.Body)
+	if err != nil {
+		return postFormError(c, user.Username, form, err)
+	}
+	return c.Redirect(http.StatusSeeOther, postPath(id))
+}
+
+func (h *handler) showPost(c *echo.Context) error {
+	id, err := postID(c)
+	if err != nil {
+		return err
+	}
+	row, err := h.posts.Get(c.Request().Context(), id)
+	if err != nil {
+		return httpError(err)
+	}
+	user := auth.CurrentUser(c)
+	return webhttp.Render(c, http.StatusOK, pages.SinglePost(user.Username, pages.PostPage{
+		PostSummary: pages.PostSummary{
+			ID: row.Post.ID, Title: row.Post.Title, Community: row.CommunitySlug, Author: row.Author,
+			PublishedAt: row.Post.CreatedAt.Time,
+		},
+		Body: row.Post.Body,
+	}))
+}
+
+func readPostForm(c *echo.Context, form *pages.PostForm) error {
+	r := c.Request()
+	if err := r.ParseForm(); err != nil {
+		return echo.ErrBadRequest
+	}
+	form.Title, form.Body = r.PostForm.Get("title"), r.PostForm.Get("body")
+	return nil
+}
+
+func postFormError(c *echo.Context, username string, form pages.PostForm, err error) error {
+	switch {
+	case errors.Is(err, errTitle):
+		form.TitleError = "Enter a title between 1 and 200 characters."
+	case errors.Is(err, errBody):
+		form.BodyError = "Enter post text between 1 and 10,000 characters."
+	default:
+		return httpError(err)
+	}
+	return webhttp.Render(c, http.StatusUnprocessableEntity, pages.PostEditor(username, form))
+}
+
+func postID(c *echo.Context) (int64, error) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id < 1 {
+		return 0, echo.ErrNotFound
+	}
+	return id, nil
+}
+
+func postPath(id int64) string {
+	return "/posts/" + strconv.FormatInt(id, 10)
+}
+
+func httpError(err error) error {
+	switch {
+	case errors.Is(err, errPostNotFound), errors.Is(err, errCommunityNotFound), errors.Is(err, communities.ErrNotFound):
+		return echo.ErrNotFound
+	default:
+		return err
+	}
+}

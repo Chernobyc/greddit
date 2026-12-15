@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestCommunities(t *testing.T) {
+func TestCommunitiesAndPosts(t *testing.T) {
 	pool := startDatabase(t)
 	send := testBrowser(t, pool)
 
@@ -27,5 +27,34 @@ func TestCommunities(t *testing.T) {
 	if !strings.Contains(directory.Body.String(), "Go discussions") {
 		t.Fatal("community missing from the directory")
 	}
-	expectResponse(t, send(http.MethodGet, "/r/golang", nil, nil, false), http.StatusOK, "")
+
+	expectResponse(t, send(http.MethodGet, "/r/golang/posts/new", nil, author, false), http.StatusOK, "")
+	original := url.Values{"title": {"How do contexts work?"}, "body": {"Example <b>literal markup</b>."}}
+	expectResponse(t, send(http.MethodPost, "/r/golang/posts", original, nil, false), http.StatusSeeOther, "/login")
+	response := send(http.MethodPost, "/r/golang/posts", original, author, false)
+	location := response.Header().Get("Location")
+	if !strings.HasPrefix(location, "/posts/") {
+		t.Fatalf("expected a post URL, got %q with status %d", location, response.Code)
+	}
+	expectResponse(t, response, http.StatusSeeOther, location)
+	expectResponse(t, send(http.MethodPost, "/r/golang/posts", url.Values{"title": {"  "}, "body": {"text"}}, author, false), http.StatusUnprocessableEntity, "")
+	expectResponse(t, send(http.MethodPost, "/r/missing/posts", original, author, false), http.StatusNotFound, "")
+
+	for _, path := range []string{"/", "/r/golang"} {
+		feed := send(http.MethodGet, path, nil, nil, false)
+		expectResponse(t, feed, http.StatusOK, "")
+		if !strings.Contains(feed.Body.String(), original.Get("title")) {
+			t.Fatalf("post missing from %s", path)
+		}
+	}
+	publicPost := send(http.MethodGet, location, nil, nil, false)
+	expectResponse(t, publicPost, http.StatusOK, "")
+	if !strings.Contains(publicPost.Body.String(), "&lt;b&gt;literal markup&lt;/b&gt;") {
+		t.Fatal("post body was not rendered as plain text")
+	}
+	css := send(http.MethodGet, "/static/bootstrap.min.css", nil, nil, false)
+	expectResponse(t, css, http.StatusOK, "")
+	if !strings.HasPrefix(css.Header().Get("Content-Type"), "text/css") {
+		t.Fatal("Bootstrap stylesheet did not have a CSS content type")
+	}
 }
