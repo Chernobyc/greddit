@@ -21,9 +21,15 @@ RETURNING id;
 
 -- name: ListComments :many
 SELECT comments.id, comments.author_id, comments.parent_id, comments.body, comments.created_at,
-       users.username AS author
+       users.username AS author, votes.score, votes.viewer_vote
 FROM comments
 JOIN users ON users.id = comments.author_id
+CROSS JOIN LATERAL (
+    SELECT COALESCE(SUM(comment_votes.value), 0)::bigint AS score,
+           COALESCE(MAX(comment_votes.value) FILTER (WHERE comment_votes.user_id = sqlc.arg(viewer_id)), 0)::smallint AS viewer_vote
+    FROM comment_votes
+    WHERE comment_votes.comment_id = comments.id
+) AS votes
 WHERE comments.post_id = sqlc.arg(post_id)
 ORDER BY comments.created_at, comments.id;
 

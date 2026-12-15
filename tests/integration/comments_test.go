@@ -12,6 +12,7 @@ import (
 func TestDiscussions(t *testing.T) {
 	pool := startDatabase(t)
 	send := testBrowser(t, pool)
+	htmx := http.Header{"HX-Request": {"true"}}
 	writer, reader := signInUser(t, send, "writer"), signInUser(t, send, "reader")
 	createCommunity := send(http.MethodPost, "/communities", url.Values{"slug": {"golang"}}, writer, false)
 	expectResponse(t, createCommunity, http.StatusSeeOther, "/r/golang")
@@ -48,7 +49,7 @@ func TestDiscussions(t *testing.T) {
 
 	root := createComment("Root <b>literal</b> text", "", writer)
 	reply := createComment("Reader's reply", root, reader)
-	rootURL := "/comments/" + root
+	rootURL, replyURL := "/comments/"+root, "/comments/"+reply
 
 	expectResponse(t, send(http.MethodPost, post+"/comments", url.Values{"body": {"Guest comment"}}, nil, false), http.StatusSeeOther, "/login")
 	expectResponse(t, send(http.MethodPost, post+"/comments", url.Values{"body": {"   "}}, reader, false), http.StatusUnprocessableEntity, "")
@@ -84,6 +85,14 @@ func TestDiscussions(t *testing.T) {
 		t.Fatal("edited text was missing from the discussion")
 	}
 
+	expectResponse(t, send(http.MethodPost, rootURL+"/vote", url.Values{"value": {"1"}}, reader, false), http.StatusSeeOther, post+"#comment-"+root)
+	for _, tc := range []struct{ value, score string }{{"1", "1"}, {"-1", "-1"}, {"0", "0"}, {"1", "1"}} {
+		res := send(http.MethodPost, rootURL+"/vote", url.Values{"value": {tc.value}}, reader, false, htmx)
+		expectFragment(t, res, rootURL+"/vote")
+		if !strings.Contains(res.Body.String(), `aria-label="Score">`+tc.score+"</output>") {
+			t.Fatalf("unexpected score after vote %s", tc.value)
+		}
+	}
 	expectResponse(t, send(http.MethodPost, rootURL+"/delete", nil, writer, false), http.StatusSeeOther, post+"#comments")
 	var promoted bool
 	if err := pool.QueryRow(t.Context(), "SELECT parent_id IS NULL FROM comments WHERE id = $1::text::bigint", reply).Scan(&promoted); err != nil || !promoted {
@@ -95,6 +104,16 @@ func TestDiscussions(t *testing.T) {
 		strings.Contains(discussion.Body.String(), "Updated root comment") {
 		t.Fatal("discussion did not preserve the reply and remove the parent")
 	}
+	expectResponse(t, send(http.MethodPost, rootURL+"/vote", url.Values{"value": {"1"}}, reader, false), http.StatusNotFound, "")
 
 	createComment("Reply after promotion", reply, writer)
+	expectResponse(t, send(http.MethodPost, replyURL+"/vote", url.Values{"value": {"1"}}, writer, false), http.StatusSeeOther, post+"#comment-"+reply)
+	expectResponse(t, send(http.MethodPost, post+"/delete", nil, writer, false), http.StatusSeeOther, "/r/golang")
+	var remainingComments, remainingVotes int64
+	if err := pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM comments), (SELECT count(*) FROM comment_votes)").Scan(&remainingComments, &remainingVotes); err != nil {
+		t.Fatal(err)
+	}
+	if remainingComments != 0 || remainingVotes != 0 {
+		t.Fatalf("post deletion left %d comments and %d comment votes", remainingComments, remainingVotes)
+	}
 }

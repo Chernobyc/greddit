@@ -17,7 +17,7 @@ type handler struct {
 	comments *Service
 }
 
-// RegisterRoutes adds the comment forms and author actions.
+// RegisterRoutes adds the comment forms, author actions, and voting endpoint.
 func RegisterRoutes(e *echo.Echo, service *Service) {
 	h := handler{comments: service}
 	formLimit := middleware.BodyLimit(40 * 1024)
@@ -26,6 +26,7 @@ func RegisterRoutes(e *echo.Echo, service *Service) {
 	e.GET("/comments/:id/edit", h.edit, auth.RequireUser)
 	e.POST("/comments/:id/edit", h.update, auth.RequireUser, formLimit)
 	e.POST("/comments/:id/delete", h.delete, auth.RequireUser)
+	e.POST("/comments/:id/vote", h.vote, auth.RequireUser, middleware.BodyLimit(1024))
 }
 
 func (h *handler) create(c *echo.Context) error {

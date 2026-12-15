@@ -145,7 +145,7 @@ func (h *handler) showPost(c *echo.Context) error {
 	if err != nil {
 		return httpError(err)
 	}
-	threads, err := h.comments.List(c.Request().Context(), id)
+	threads, err := h.comments.List(c.Request().Context(), id, user.ID)
 	if err != nil {
 		return err
 	}
@@ -169,7 +169,7 @@ func (h *handler) showPost(c *echo.Context) error {
 func commentView(row sqlc.ListCommentsRow, viewerID int64) pages.CommentView {
 	return pages.CommentView{
 		ID: row.ID, Author: row.Author, Body: row.Body, PublishedAt: row.CreatedAt.Time,
-		CanEdit: viewerID != 0 && viewerID == row.AuthorID,
+		Score: row.Score, ViewerVote: row.ViewerVote, CanEdit: viewerID != 0 && viewerID == row.AuthorID,
 	}
 }
 

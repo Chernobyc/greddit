@@ -11,6 +11,8 @@ type CommentView struct {
 	Author      string
 	Body        string
 	PublishedAt time.Time
+	Score       int64
+	ViewerVote  int16
 	CanEdit     bool
 }
 
@@ -46,7 +48,7 @@ templ discussion(postID int64, username string, threads []CommentThread) {
 			<div class="panel p-0">
 				for _, thread := range threads {
 					<div class="comment-thread">
-						@commentItem(thread.Root)
+						@commentItem(thread.Root, username != "")
 						if username != "" {
 							<details class="mt-2">
 								<summary class="reply-toggle">Reply</summary>
@@ -58,7 +60,7 @@ templ discussion(postID int64, username string, threads []CommentThread) {
 						if len(thread.Replies) > 0 {
 							<div class="comment-replies">
 								for _, reply := range thread.Replies {
-									@commentItem(reply)
+									@commentItem(reply, username != "")
 								}
 							</div>
 						}
@@ -69,7 +71,7 @@ templ discussion(postID int64, username string, threads []CommentThread) {
 	</section>
 }
 
-templ commentItem(comment CommentView) {
+templ commentItem(comment CommentView, signedIn bool) {
 	<article class="comment-item" id={ "comment-" + strconv.FormatInt(comment.ID, 10) }>
 		<p class="comment-meta mb-1">
 			@authorLink(comment.Author)
@@ -78,6 +80,7 @@ templ commentItem(comment CommentView) {
 		</p>
 		<p class="post-text mb-0">{ comment.Body }</p>
 		<div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+			@VoteControl(commentAction(comment.ID, "/vote"), comment.Score, comment.ViewerVote, signedIn)
 			if comment.CanEdit {
 				<a class="btn btn-outline-dark btn-sm" href={ templ.URL(commentAction(comment.ID, "/edit")) }>Edit</a>
 				<form method="post" action={ templ.URL(commentAction(comment.ID, "/delete")) }>

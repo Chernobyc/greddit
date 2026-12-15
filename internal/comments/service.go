@@ -39,9 +39,9 @@ func NewService(queries *sqlc.Queries) *Service {
 	return &Service{queries: queries}
 }
 
-// List loads the threads for one post.
-func (s *Service) List(ctx context.Context, postID int64) ([]Thread, error) {
-	rows, err := s.queries.ListComments(ctx, postID)
+// List loads the threads and viewer's votes for one post. A zero viewer ID is a guest.
+func (s *Service) List(ctx context.Context, postID, viewerID int64) ([]Thread, error) {
+	rows, err := s.queries.ListComments(ctx, sqlc.ListCommentsParams{PostID: postID, ViewerID: viewerID})
 	if err != nil {
 		return nil, err
 	}

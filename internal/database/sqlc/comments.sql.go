@@ -89,24 +89,37 @@ func (q *Queries) GetComment(ctx context.Context, id int64) (GetCommentRow, erro
 
 const listComments = `-- name: ListComments :many
 SELECT comments.id, comments.author_id, comments.parent_id, comments.body, comments.created_at,
-       users.username AS author
+       users.username AS author, votes.score, votes.viewer_vote
 FROM comments
 JOIN users ON users.id = comments.author_id
-WHERE comments.post_id = $1
+CROSS JOIN LATERAL (
+    SELECT COALESCE(SUM(comment_votes.value), 0)::bigint AS score,
+           COALESCE(MAX(comment_votes.value) FILTER (WHERE comment_votes.user_id = $1), 0)::smallint AS viewer_vote
+    FROM comment_votes
+    WHERE comment_votes.comment_id = comments.id
+) AS votes
+WHERE comments.post_id = $2
 ORDER BY comments.created_at, comments.id
 `
 
-type ListCommentsRow struct {
-	ID        int64
-	AuthorID  int64
-	ParentID  pgtype.Int8
-	Body      string
-	CreatedAt pgtype.Timestamptz
-	Author    string
+type ListCommentsParams struct {
+	ViewerID int64
+	PostID   int64
 }
 
-func (q *Queries) ListComments(ctx context.Context, postID int64) ([]ListCommentsRow, error) {
-	rows, err := q.db.Query(ctx, listComments, postID)
+type ListCommentsRow struct {
+	ID         int64
+	AuthorID   int64
+	ParentID   pgtype.Int8
+	Body       string
+	CreatedAt  pgtype.Timestamptz
+	Author     string
+	Score      int64
+	ViewerVote int16
+}
+
+func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]ListCommentsRow, error) {
+	rows, err := q.db.Query(ctx, listComments, arg.ViewerID, arg.PostID)
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +134,8 @@ func (q *Queries) ListComments(ctx context.Context, postID int64) ([]ListComment
 			&i.Body,
 			&i.CreatedAt,
 			&i.Author,
+			&i.Score,
+			&i.ViewerVote,
 		); err != nil {
 			return nil, err
 		}
