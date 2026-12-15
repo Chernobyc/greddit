@@ -5,5 +5,5 @@ import "embed"
 
 // Files contains the browser assets served under /static.
 //
-//go:embed bootstrap.min.css greddit.css
+//go:embed bootstrap.min.css greddit.css htmx.min.js
 var Files embed.FS
