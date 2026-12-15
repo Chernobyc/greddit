@@ -34,6 +34,7 @@ type PostSummary struct {
 	PublishedAt  time.Time
 	Score        int64
 	ViewerVote   int16
+	CommentCount int64
 }
 
 // PostPage contains the full text and available author actions.
@@ -41,6 +42,7 @@ type PostPage struct {
 	PostSummary
 	Body    string
 	CanEdit bool
+	Threads []CommentThread
 }
 
 // PostForm carries editor values and field errors for a new or existing post.
@@ -115,6 +117,10 @@ templ Feed(data FeedPage) {
 							<h2 class="post-title">
 								<a href={ postURL(post.ID, "") }>{ post.Title }</a>
 							</h2>
+							<a class="comment-link" href={ postURL(post.ID, "#comments") }>
+								<span class="comment-icon" aria-hidden="true"></span>
+								Comments: { strconv.FormatInt(post.CommentCount, 10) }
+							</a>
 						</div>
 					</article>
 				}
@@ -142,12 +148,14 @@ templ SinglePost(username string, post PostPage) {
 			<p class="post-text mb-0">{ post.Body }</p>
 			<div class="d-flex flex-wrap align-items-center gap-2 mt-3">
 				@VoteControl(string(postURL(post.ID, "/vote")), post.Score, post.ViewerVote, username != "")
+				<a class="comment-link" href="#comments"><span class="comment-icon" aria-hidden="true"></span>Jump to comments</a>
 				if post.CanEdit {
 					<a class="btn btn-outline-dark btn-sm" href={ postURL(post.ID, "/edit") }>Edit</a>
 					<a class="btn btn-outline-danger btn-sm" href={ postURL(post.ID, "/delete") }>Delete</a>
 				}
 			</div>
 		</article>
+		@discussion(post.ID, username, post.Threads)
 	}
 }
 

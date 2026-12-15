@@ -88,7 +88,8 @@ func (q *Queries) GetPost(ctx context.Context, id int64) (GetPostRow, error) {
 
 const listPosts = `-- name: ListPosts :many
 SELECT posts.id, posts.title, posts.created_at, communities.slug AS community_slug,
-       users.username AS author, votes.score, votes.viewer_vote
+       users.username AS author, votes.score, votes.viewer_vote,
+       (SELECT count(*) FROM comments WHERE comments.post_id = posts.id) AS comment_count
 FROM posts
 JOIN communities ON communities.id = posts.community_id
 JOIN users ON users.id = posts.author_id
@@ -125,6 +126,7 @@ type ListPostsRow struct {
 	Author        string
 	Score         int64
 	ViewerVote    int16
+	CommentCount  int64
 }
 
 func (q *Queries) ListPosts(ctx context.Context, arg ListPostsParams) ([]ListPostsRow, error) {
@@ -151,6 +153,7 @@ func (q *Queries) ListPosts(ctx context.Context, arg ListPostsParams) ([]ListPos
 			&i.Author,
 			&i.Score,
 			&i.ViewerVote,
+			&i.CommentCount,
 		); err != nil {
 			return nil, err
 		}

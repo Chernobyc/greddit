@@ -8,6 +8,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Comment struct {
+	ID        int64
+	PostID    int64
+	AuthorID  int64
+	ParentID  pgtype.Int8
+	Body      string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
 type Community struct {
 	ID          int64
 	Slug        string

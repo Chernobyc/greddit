@@ -1,0 +1,111 @@
+package pages
+
+import (
+	"strconv"
+	"time"
+)
+
+// CommentView contains the public comment fields and actions available to the viewer.
+type CommentView struct {
+	ID          int64
+	Author      string
+	Body        string
+	PublishedAt time.Time
+}
+
+// CommentThread is one top-level comment and its replies.
+type CommentThread struct {
+	Root    CommentView
+	Replies []CommentView
+}
+
+// CommentForm contains the editor values and an optional validation message.
+type CommentForm struct {
+	PostID   int64
+	ParentID int64
+	Body     string
+	Error    string
+}
+
+templ discussion(postID int64, username string, threads []CommentThread) {
+	<section id="comments" class="mt-4" aria-labelledby="discussion-heading" tabindex="-1">
+		<h2 id="discussion-heading" class="h4 discussion-heading mb-3">Comments</h2>
+		if username != "" {
+			<div class="panel mb-3">
+				@commentForm(CommentForm{PostID: postID})
+			</div>
+		} else {
+			<p class="text-body-secondary"><a href="/login">Sign in</a> to leave a comment.</p>
+		}
+		if len(threads) == 0 {
+			<p class="text-body-secondary">No comments yet.</p>
+		}
+		if len(threads) > 0 {
+			<div class="panel p-0">
+				for _, thread := range threads {
+					<div class="comment-thread">
+						@commentItem(thread.Root)
+						if username != "" {
+							<details class="mt-2">
+								<summary class="reply-toggle">Reply</summary>
+								<div class="mt-2">
+									@commentForm(CommentForm{PostID: postID, ParentID: thread.Root.ID})
+								</div>
+							</details>
+						}
+						if len(thread.Replies) > 0 {
+							<div class="comment-replies">
+								for _, reply := range thread.Replies {
+									@commentItem(reply)
+								}
+							</div>
+						}
+					</div>
+				}
+			</div>
+		}
+	</section>
+}
+
+templ commentItem(comment CommentView) {
+	<article class="comment-item" id={ "comment-" + strconv.FormatInt(comment.ID, 10) }>
+		<p class="comment-meta mb-1">
+			@authorLink(comment.Author)
+			<span class="mx-1">·</span>
+			<time datetime={ comment.PublishedAt.Format(time.RFC3339) }>{ comment.PublishedAt.Format("02.01.2006 15:04") }</time>
+		</p>
+		<p class="post-text mb-0">{ comment.Body }</p>
+	</article>
+}
+
+templ CommentEditor(username string, form CommentForm) {
+	@layout("Add a comment"+" · Greddit", username, "/communities") {
+		<a class="link-secondary" href={ postURL(form.PostID, "#comments") }>Jump to comments</a>
+		<h1 class="page-title mt-3 mb-4">{ "Add a comment" }</h1>
+		<div class="panel form-panel">
+			@commentForm(form)
+		</div>
+	}
+}
+
+templ commentForm(form CommentForm) {
+	<form method="post" action={ postURL(form.PostID, "/comments") }>
+		if form.ParentID != 0 {
+			<input type="hidden" name="parent_id" value={ strconv.FormatInt(form.ParentID, 10) }/>
+		}
+		<label class="form-label d-block mb-2">
+			if form.ParentID == 0 {
+				Comment
+			} else {
+				Reply
+			}
+			<textarea class="form-control mt-1" name="body" rows="3" required>{ form.Body }</textarea>
+		</label>
+		if form.Error != "" {
+			<p class="text-danger small" role="alert">{ form.Error }</p>
+		}
+		<button class="btn btn-dark btn-sm" type="submit">
+				Submit
+		</button>
+	</form>
+}

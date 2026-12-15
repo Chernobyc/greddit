@@ -14,7 +14,8 @@ WHERE posts.id = $1;
 
 -- name: ListPosts :many
 SELECT posts.id, posts.title, posts.created_at, communities.slug AS community_slug,
-       users.username AS author, votes.score, votes.viewer_vote
+       users.username AS author, votes.score, votes.viewer_vote,
+       (SELECT count(*) FROM comments WHERE comments.post_id = posts.id) AS comment_count
 FROM posts
 JOIN communities ON communities.id = posts.community_id
 JOIN users ON users.id = posts.author_id

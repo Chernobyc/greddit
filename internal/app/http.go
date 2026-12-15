@@ -10,6 +10,7 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 
 	"github.com/Chernobyc/greddit/internal/auth"
+	"github.com/Chernobyc/greddit/internal/comments"
 	"github.com/Chernobyc/greddit/internal/communities"
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
 	"github.com/Chernobyc/greddit/internal/posts"
@@ -43,9 +44,11 @@ func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, erro
 	accounts.RegisterRoutes(e)
 	communityService := communities.NewService(queries)
 	postService := posts.NewService(queries)
+	commentService := comments.NewService(queries)
 
 	communities.RegisterRoutes(e, communityService)
-	posts.RegisterRoutes(e, postService, communityService)
+	posts.RegisterRoutes(e, postService, communityService, commentService)
+	comments.RegisterRoutes(e, commentService)
 	e.StaticFS("/static", static.Files)
 
 	return http.NewCrossOriginProtection().Handler(e), nil

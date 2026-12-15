@@ -9,7 +9,9 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 
 	"github.com/Chernobyc/greddit/internal/auth"
+	"github.com/Chernobyc/greddit/internal/comments"
 	"github.com/Chernobyc/greddit/internal/communities"
+	"github.com/Chernobyc/greddit/internal/database/sqlc"
 	"github.com/Chernobyc/greddit/internal/webhttp"
 	"github.com/Chernobyc/greddit/web/views/pages"
 )
@@ -17,11 +19,12 @@ import (
 type handler struct {
 	posts       *Service
 	communities *communities.Service
+	comments    *comments.Service
 }
 
 // RegisterRoutes adds the public feeds, post pages, and author-only forms to Echo.
-func RegisterRoutes(e *echo.Echo, service *Service, communityService *communities.Service) {
-	h := handler{posts: service, communities: communityService}
+func RegisterRoutes(e *echo.Echo, service *Service, communityService *communities.Service, commentService *comments.Service) {
+	h := handler{posts: service, communities: communityService, comments: commentService}
 	formLimit := middleware.BodyLimit(128 * 1024)
 
 	e.GET("/", h.feed)
@@ -92,7 +95,7 @@ func (h *handler) feed(c *echo.Context) error {
 	for _, row := range rows {
 		data.Posts = append(data.Posts, pages.PostSummary{
 			ID: row.ID, Title: row.Title, Author: row.Author, Community: row.CommunitySlug,
-			PublishedAt: row.CreatedAt.Time, Score: row.Score, ViewerVote: row.ViewerVote,
+			PublishedAt: row.CreatedAt.Time, Score: row.Score, ViewerVote: row.ViewerVote, CommentCount: row.CommentCount,
 		})
 	}
 	data.Page = filter.Page
@@ -142,13 +145,31 @@ func (h *handler) showPost(c *echo.Context) error {
 	if err != nil {
 		return httpError(err)
 	}
+	threads, err := h.comments.List(c.Request().Context(), id)
+	if err != nil {
+		return err
+	}
+	discussion := make([]pages.CommentThread, 0, len(threads))
+	for _, thread := range threads {
+		item := pages.CommentThread{Root: commentView(thread.Root)}
+		for _, reply := range thread.Replies {
+			item.Replies = append(item.Replies, commentView(reply))
+		}
+		discussion = append(discussion, item)
+	}
 	return webhttp.Render(c, http.StatusOK, pages.SinglePost(user.Username, pages.PostPage{
 		PostSummary: pages.PostSummary{
 			ID: row.Post.ID, Title: row.Post.Title, Community: row.CommunitySlug, Author: row.Author,
 			PublishedAt: row.Post.CreatedAt.Time, Score: vote.Score, ViewerVote: vote.ViewerVote,
 		},
-		Body: row.Post.Body, CanEdit: row.Post.AuthorID == user.ID && user.Username != "",
+		Body: row.Post.Body, CanEdit: row.Post.AuthorID == user.ID && user.Username != "", Threads: discussion,
 	}))
+}
+
+func commentView(row sqlc.ListCommentsRow) pages.CommentView {
+	return pages.CommentView{
+		ID: row.ID, Author: row.Author, Body: row.Body, PublishedAt: row.CreatedAt.Time,
+	}
 }
 
 func (h *handler) editPost(c *echo.Context) error {
