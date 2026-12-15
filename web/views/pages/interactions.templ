@@ -1,0 +1,20 @@
+package pages
+
+templ SubscribeButton(slug string, subscribed bool) {
+	<form method="post" action={ templ.URL(subscriptionPath(slug, subscribed)) } hx-post={ subscriptionPath(slug, subscribed) } hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button">
+		<button class="btn btn-outline-dark" type="submit">
+			if subscribed {
+				Unsubscribe
+			} else {
+				Subscribe
+			}
+		</button>
+	</form>
+}
+
+func subscriptionPath(slug string, subscribed bool) string {
+	if subscribed {
+		return "/r/" + slug + "/unsubscribe"
+	}
+	return "/r/" + slug + "/subscribe"
+}

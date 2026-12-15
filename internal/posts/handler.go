@@ -55,6 +55,12 @@ func (h *handler) feed(c *echo.Context) error {
 		data.Community = &pages.CommunityPage{
 			Slug: community.Slug, Description: community.Description, Creator: community.Creator,
 		}
+		if user.ID != 0 {
+			data.Community.Subscribed, err = h.communities.IsSubscribed(ctx, user.ID, community.ID)
+			if err != nil {
+				return err
+			}
+		}
 	}
 
 	if input := c.QueryParam("page"); input != "" {

@@ -32,6 +32,11 @@ type Session struct {
 	ExpiresAt pgtype.Timestamptz
 }
 
+type Subscription struct {
+	UserID      int64
+	CommunityID int64
+}
+
 type User struct {
 	ID           int64
 	Username     string

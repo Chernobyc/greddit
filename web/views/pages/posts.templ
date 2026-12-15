@@ -10,6 +10,7 @@ type CommunityPage struct {
 	Slug        string
 	Description string
 	Creator     string
+	Subscribed  bool
 }
 
 // FeedPage contains one page of the post feed.
@@ -63,6 +64,7 @@ templ Feed(data FeedPage) {
 			</div>
 			if data.Community != nil && data.Username != "" {
 				<div class="d-flex flex-wrap gap-2">
+					@SubscribeButton(data.Community.Slug, data.Community.Subscribed)
 					<a class="btn btn-dark" href={ templ.URL(data.Path + "/posts/new") }>Create post</a>
 				</div>
 			}
