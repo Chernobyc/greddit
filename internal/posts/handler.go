@@ -151,9 +151,9 @@ func (h *handler) showPost(c *echo.Context) error {
 	}
 	discussion := make([]pages.CommentThread, 0, len(threads))
 	for _, thread := range threads {
-		item := pages.CommentThread{Root: commentView(thread.Root)}
+		item := pages.CommentThread{Root: commentView(thread.Root, user.ID)}
 		for _, reply := range thread.Replies {
-			item.Replies = append(item.Replies, commentView(reply))
+			item.Replies = append(item.Replies, commentView(reply, user.ID))
 		}
 		discussion = append(discussion, item)
 	}
@@ -166,9 +166,10 @@ func (h *handler) showPost(c *echo.Context) error {
 	}))
 }
 
-func commentView(row sqlc.ListCommentsRow) pages.CommentView {
+func commentView(row sqlc.ListCommentsRow, viewerID int64) pages.CommentView {
 	return pages.CommentView{
 		ID: row.ID, Author: row.Author, Body: row.Body, PublishedAt: row.CreatedAt.Time,
+		CanEdit: viewerID != 0 && viewerID == row.AuthorID,
 	}
 }
 

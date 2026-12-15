@@ -11,6 +11,7 @@ type CommentView struct {
 	Author      string
 	Body        string
 	PublishedAt time.Time
+	CanEdit     bool
 }
 
 // CommentThread is one top-level comment and its replies.
@@ -21,6 +22,7 @@ type CommentThread struct {
 
 // CommentForm contains the editor values and an optional validation message.
 type CommentForm struct {
+	ID       int64
 	PostID   int64
 	ParentID int64
 	Body     string
@@ -75,13 +77,21 @@ templ commentItem(comment CommentView) {
 			<time datetime={ comment.PublishedAt.Format(time.RFC3339) }>{ comment.PublishedAt.Format("02.01.2006 15:04") }</time>
 		</p>
 		<p class="post-text mb-0">{ comment.Body }</p>
+		<div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+			if comment.CanEdit {
+				<a class="btn btn-outline-dark btn-sm" href={ templ.URL(commentAction(comment.ID, "/edit")) }>Edit</a>
+				<form method="post" action={ templ.URL(commentAction(comment.ID, "/delete")) }>
+					<button class="btn btn-outline-danger btn-sm" type="submit">Delete</button>
+				</form>
+			}
+		</div>
 	</article>
 }
 
 templ CommentEditor(username string, form CommentForm) {
-	@layout("Add a comment"+" · Greddit", username, "/communities") {
+	@layout(commentEditorTitle(form.ID)+" · Greddit", username, "/communities") {
 		<a class="link-secondary" href={ postURL(form.PostID, "#comments") }>Jump to comments</a>
-		<h1 class="page-title mt-3 mb-4">{ "Add a comment" }</h1>
+		<h1 class="page-title mt-3 mb-4">{ commentEditorTitle(form.ID) }</h1>
 		<div class="panel form-panel">
 			@commentForm(form)
 		</div>
@@ -89,7 +99,7 @@ templ CommentEditor(username string, form CommentForm) {
 }
 
 templ commentForm(form CommentForm) {
-	<form method="post" action={ postURL(form.PostID, "/comments") }>
+	<form method="post" action={ commentFormAction(form) }>
 		if form.ParentID != 0 {
 			<input type="hidden" name="parent_id" value={ strconv.FormatInt(form.ParentID, 10) }/>
 		}
@@ -105,7 +115,29 @@ templ commentForm(form CommentForm) {
 			<p class="text-danger small" role="alert">{ form.Error }</p>
 		}
 		<button class="btn btn-dark btn-sm" type="submit">
+			if form.ID != 0 {
+				Save
+			} else {
 				Submit
+			}
 		</button>
 	</form>
+}
+
+func commentAction(id int64, suffix string) string {
+	return "/comments/" + strconv.FormatInt(id, 10) + suffix
+}
+
+func commentFormAction(form CommentForm) templ.SafeURL {
+	if form.ID == 0 {
+		return postURL(form.PostID, "/comments")
+	}
+	return templ.URL(commentAction(form.ID, "/edit"))
+}
+
+func commentEditorTitle(id int64) string {
+	if id == 0 {
+		return "Add a comment"
+	}
+	return "Edit comment"
 }

@@ -48,6 +48,7 @@ func TestDiscussions(t *testing.T) {
 
 	root := createComment("Root <b>literal</b> text", "", writer)
 	reply := createComment("Reader's reply", root, reader)
+	rootURL := "/comments/" + root
 
 	expectResponse(t, send(http.MethodPost, post+"/comments", url.Values{"body": {"Guest comment"}}, nil, false), http.StatusSeeOther, "/login")
 	expectResponse(t, send(http.MethodPost, post+"/comments", url.Values{"body": {"   "}}, reader, false), http.StatusUnprocessableEntity, "")
@@ -69,4 +70,31 @@ func TestDiscussions(t *testing.T) {
 	if !strings.Contains(feed.Body.String(), "Comments: 2") {
 		t.Fatal("feed did not show the total number of comments")
 	}
+
+	edited := url.Values{"body": {"Updated root comment"}}
+	expectResponse(t, send(http.MethodGet, rootURL+"/edit", nil, writer, false), http.StatusOK, "")
+	expectResponse(t, send(http.MethodGet, rootURL+"/edit", nil, reader, false), http.StatusForbidden, "")
+	expectResponse(t, send(http.MethodPost, rootURL+"/edit", edited, reader, false), http.StatusForbidden, "")
+	expectResponse(t, send(http.MethodPost, rootURL+"/delete", nil, reader, false), http.StatusForbidden, "")
+	expectResponse(t, send(http.MethodPost, rootURL+"/edit", edited, writer, false), http.StatusSeeOther, post+"#comment-"+root)
+
+	updatedDiscussion := send(http.MethodGet, post, nil, nil, false)
+	expectResponse(t, updatedDiscussion, http.StatusOK, "")
+	if !strings.Contains(updatedDiscussion.Body.String(), edited.Get("body")) {
+		t.Fatal("edited text was missing from the discussion")
+	}
+
+	expectResponse(t, send(http.MethodPost, rootURL+"/delete", nil, writer, false), http.StatusSeeOther, post+"#comments")
+	var promoted bool
+	if err := pool.QueryRow(t.Context(), "SELECT parent_id IS NULL FROM comments WHERE id = $1::text::bigint", reply).Scan(&promoted); err != nil || !promoted {
+		t.Fatalf("reply was not promoted after deleting its parent: %v", err)
+	}
+	discussion = send(http.MethodGet, post, nil, nil, false)
+	expectResponse(t, discussion, http.StatusOK, "")
+	if !strings.Contains(discussion.Body.String(), "Reader&#39;s reply") ||
+		strings.Contains(discussion.Body.String(), "Updated root comment") {
+		t.Fatal("discussion did not preserve the reply and remove the parent")
+	}
+
+	createComment("Reply after promotion", reply, writer)
 }

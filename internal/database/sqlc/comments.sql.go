@@ -52,6 +52,41 @@ func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) (i
 	return id, err
 }
 
+const deleteComment = `-- name: DeleteComment :one
+DELETE FROM comments
+WHERE id = $1 AND author_id = $2
+RETURNING post_id
+`
+
+type DeleteCommentParams struct {
+	ID       int64
+	AuthorID int64
+}
+
+func (q *Queries) DeleteComment(ctx context.Context, arg DeleteCommentParams) (int64, error) {
+	row := q.db.QueryRow(ctx, deleteComment, arg.ID, arg.AuthorID)
+	var post_id int64
+	err := row.Scan(&post_id)
+	return post_id, err
+}
+
+const getComment = `-- name: GetComment :one
+SELECT post_id, author_id, body FROM comments WHERE id = $1
+`
+
+type GetCommentRow struct {
+	PostID   int64
+	AuthorID int64
+	Body     string
+}
+
+func (q *Queries) GetComment(ctx context.Context, id int64) (GetCommentRow, error) {
+	row := q.db.QueryRow(ctx, getComment, id)
+	var i GetCommentRow
+	err := row.Scan(&i.PostID, &i.AuthorID, &i.Body)
+	return i, err
+}
+
 const listComments = `-- name: ListComments :many
 SELECT comments.id, comments.author_id, comments.parent_id, comments.body, comments.created_at,
        users.username AS author
@@ -95,4 +130,23 @@ func (q *Queries) ListComments(ctx context.Context, postID int64) ([]ListComment
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateComment = `-- name: UpdateComment :one
+UPDATE comments SET body = $3, updated_at = now()
+WHERE id = $1 AND author_id = $2
+RETURNING post_id
+`
+
+type UpdateCommentParams struct {
+	ID       int64
+	AuthorID int64
+	Body     string
+}
+
+func (q *Queries) UpdateComment(ctx context.Context, arg UpdateCommentParams) (int64, error) {
+	row := q.db.QueryRow(ctx, updateComment, arg.ID, arg.AuthorID, arg.Body)
+	var post_id int64
+	err := row.Scan(&post_id)
+	return post_id, err
 }

@@ -26,3 +26,16 @@ FROM comments
 JOIN users ON users.id = comments.author_id
 WHERE comments.post_id = sqlc.arg(post_id)
 ORDER BY comments.created_at, comments.id;
+
+-- name: GetComment :one
+SELECT post_id, author_id, body FROM comments WHERE id = $1;
+
+-- name: UpdateComment :one
+UPDATE comments SET body = $3, updated_at = now()
+WHERE id = $1 AND author_id = $2
+RETURNING post_id;
+
+-- name: DeleteComment :one
+DELETE FROM comments
+WHERE id = $1 AND author_id = $2
+RETURNING post_id;
