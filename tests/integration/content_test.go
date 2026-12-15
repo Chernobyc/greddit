@@ -62,10 +62,14 @@ func TestCommunitiesAndPosts(t *testing.T) {
 	expectResponse(t, send(http.MethodGet, location+"/edit", nil, author, false), http.StatusOK, "")
 	expectResponse(t, send(http.MethodGet, location+"/edit", nil, reader, false), http.StatusForbidden, "")
 	expectResponse(t, send(http.MethodPost, location+"/edit", updated, reader, false), http.StatusForbidden, "")
+	expectResponse(t, send(http.MethodPost, location+"/delete", nil, reader, false), http.StatusForbidden, "")
 	expectResponse(t, send(http.MethodPost, location+"/edit", updated, author, false), http.StatusSeeOther, location)
 	edited := send(http.MethodGet, location, nil, reader, false)
 	expectResponse(t, edited, http.StatusOK, "")
 	if !strings.Contains(edited.Body.String(), updated.Get("body")) {
 		t.Fatal("edited body missing from the post")
 	}
+	expectResponse(t, send(http.MethodGet, location+"/delete", nil, author, false), http.StatusOK, "")
+	expectResponse(t, send(http.MethodPost, location+"/delete", nil, author, false), http.StatusSeeOther, "/r/golang")
+	expectResponse(t, send(http.MethodGet, location, nil, nil, false), http.StatusNotFound, "")
 }

@@ -38,6 +38,23 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) (int64, 
 	return id, err
 }
 
+const deletePost = `-- name: DeletePost :execrows
+DELETE FROM posts WHERE id = $1 AND author_id = $2
+`
+
+type DeletePostParams struct {
+	ID       int64
+	AuthorID int64
+}
+
+func (q *Queries) DeletePost(ctx context.Context, arg DeletePostParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePost, arg.ID, arg.AuthorID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getPost = `-- name: GetPost :one
 SELECT posts.id, posts.community_id, posts.author_id, posts.title, posts.body, posts.created_at, posts.updated_at, communities.slug AS community_slug, users.username AS author
 FROM posts

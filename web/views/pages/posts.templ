@@ -98,6 +98,7 @@ templ SinglePost(username string, post PostPage) {
 			<div class="d-flex flex-wrap align-items-center gap-2 mt-3">
 				if post.CanEdit {
 					<a class="btn btn-outline-dark btn-sm" href={ postURL(post.ID, "/edit") }>Edit</a>
+					<a class="btn btn-outline-danger btn-sm" href={ postURL(post.ID, "/delete") }>Delete</a>
 				}
 			</div>
 		</article>
@@ -154,6 +155,17 @@ templ PostEditor(username string, form PostForm) {
 					Save
 				}
 			</button>
+		</form>
+	}
+}
+
+templ ConfirmPostDeletion(username string, form PostForm) {
+	@layout("Delete post · Greddit", username, "/communities") {
+		<h1 class="page-title mb-3">Delete this post?</h1>
+		<p class="text-break">{ form.Title }</p>
+		<form class="d-flex flex-wrap gap-2" method="post" action={ postURL(form.ID, "/delete") }>
+			<button class="btn btn-danger" type="submit">Delete</button>
+			<a class="btn btn-outline-dark" href={ postURL(form.ID, "") }>Cancel</a>
 		</form>
 	}
 }

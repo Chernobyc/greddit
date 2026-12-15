@@ -93,6 +93,16 @@ func (s *Service) Update(ctx context.Context, id, authorID int64, title, body st
 	return err
 }
 
+// Delete removes a post if it belongs to the given author.
+func (s *Service) Delete(ctx context.Context, id, authorID int64) error {
+	rows, err := s.queries.DeletePost(ctx, sqlc.DeletePostParams{ID: id, AuthorID: authorID})
+	if err != nil || rows != 0 {
+		return err
+	}
+	_, err = s.GetForAuthor(ctx, id, authorID)
+	return err
+}
+
 func validatePost(title, body string) error {
 	if !validText(title, 200) {
 		return errTitle

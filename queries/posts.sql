@@ -24,3 +24,6 @@ ORDER BY posts.created_at DESC, posts.id DESC;
 -- name: UpdatePost :execrows
 UPDATE posts SET title = $3, body = $4, updated_at = now()
 WHERE id = $1 AND author_id = $2;
+
+-- name: DeletePost :execrows
+DELETE FROM posts WHERE id = $1 AND author_id = $2;

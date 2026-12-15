@@ -31,6 +31,8 @@ func RegisterRoutes(e *echo.Echo, service *Service, communityService *communitie
 	e.GET("/posts/:id", h.showPost)
 	e.GET("/posts/:id/edit", h.editPost, auth.RequireUser)
 	e.POST("/posts/:id/edit", h.updatePost, auth.RequireUser, formLimit)
+	e.GET("/posts/:id/delete", h.confirmDelete, auth.RequireUser)
+	e.POST("/posts/:id/delete", h.deletePost, auth.RequireUser)
 }
 
 func (h *handler) feed(c *echo.Context) error {
@@ -136,6 +138,25 @@ func (h *handler) updatePost(c *echo.Context) error {
 		return postFormError(c, user.Username, form, err)
 	}
 	return c.Redirect(http.StatusSeeOther, postPath(form.ID))
+}
+
+func (h *handler) confirmDelete(c *echo.Context) error {
+	form, err := h.editablePost(c)
+	if err != nil {
+		return err
+	}
+	return webhttp.Render(c, http.StatusOK, pages.ConfirmPostDeletion(auth.CurrentUser(c).Username, form))
+}
+
+func (h *handler) deletePost(c *echo.Context) error {
+	form, err := h.editablePost(c)
+	if err != nil {
+		return err
+	}
+	if err := h.posts.Delete(c.Request().Context(), form.ID, auth.CurrentUser(c).ID); err != nil {
+		return httpError(err)
+	}
+	return c.Redirect(http.StatusSeeOther, "/r/"+form.Community)
 }
 
 func (h *handler) editablePost(c *echo.Context) (pages.PostForm, error) {
