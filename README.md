@@ -2,6 +2,32 @@
 
 Greddit is an educational web application built with Go, Echo, and templ for server-side rendering. It stores data in PostgreSQL and uses sqlc to generate the Go code for database queries.
 
+## License
+
+Greddit is distributed under the [GNU General Public License, version 3 or later](https://www.gnu.org/licenses/gpl-3.0.html) (`GPL-3.0-or-later`).
+
+Bundled frontend libraries are distributed under their respective licenses.
+
+- Bootstrap 5.3.9 is licensed under the [MIT License](web/static/BOOTSTRAP-LICENSE).
+- HTMX 2.0.10 is licensed under the [BSD Zero Clause License (0BSD)](web/static/HTMX-LICENSE).
+
+Go dependencies are distributed under their respective upstream licenses. Their versions are listed in [go.mod](go.mod).
+All images were created using ImageGen; under the terms of use, OpenAI transfers the rights to the output, if any such rights exist.
+
+## AI-Assisted Development
+
+This project was largely developed with the assistance of OpenAI Codex. The initial implementation, tests and writing documentation were developed through an AI-assisted coding workflow using GPT-6.2 Astra (planning) and GPT-6.2 Sol (other).
+The design decisions, safety constraints, source-code investigation, review prompts, and release direction were guided by the maintainer.
+
+Architectural decisions, requirements, and final code validation remain the responsibility of the maintainer (Chernobyc).
+
+The disclosure of usage is also confirmed by the commit trail. The commit pattern is created using command alies
+```sh
+git config alias.ai-commit 'commit --trailer "Assisted-by: OpenAI Codex"'
+```
+
+Information about prompts and answers is located in directory /docs/sessions
+
 ## Quick start for the demo
 
 **Windows 11.** Install Docker Desktop with the WSL 2 backend, then start Docker Desktop. If its menu offers **Switch to Linux containers**, select it. Open PowerShell in the extracted project folder containing `compose.yaml`. Docker Desktop runs the Linux containers directly from PowerShell without a separate Linux distribution. [Docker Desktop setup for Windows](https://docs.docker.com/desktop/setup/install/windows-install/) · [WSL 2 setup](https://docs.docker.com/desktop/features/wsl/)
@@ -69,4 +95,3 @@ Feed pages accept `page` and `sort` query parameters. `sort=new` orders by publi
 - Run `task test` for Go tests and `task test:integration` for HTTP scenarios against a temporary PostgreSQL container. The integration suite applies the project migrations.
 - Run `task docs` and open <http://127.0.0.1:6060/github.com/Chernobyc/greddit/internal/auth> to browse the local Go package documentation. Use `go doc -all ./internal/auth` for a terminal view.
 - Run `task docs:schema` after migrating the local Compose database. Open `docs/schema/index.html` for the PostgreSQL reference and ER diagram. Git ignores the generated report.
-
