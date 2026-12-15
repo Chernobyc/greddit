@@ -2,6 +2,18 @@
 
 Greddit is an educational web application built with Go, Echo, and templ for server-side rendering. It stores data in PostgreSQL and uses sqlc to generate the Go code for database queries.
 
+## License
+
+Greddit is distributed under the [GNU General Public License, version 3 or later](https://www.gnu.org/licenses/gpl-3.0.html) (GPL-3.0-or-later).
+
+Bundled frontend libraries are distributed under their respective licenses.
+
+- Bootstrap 5.3.9 is licensed under the [MIT License](web/static/BOOTSTRAP-LICENSE).
+- HTMX 2.0.10 is licensed under the [BSD Zero Clause License (0BSD)](web/static/HTMX-LICENSE).
+
+Go dependencies are distributed under their respective upstream licenses. Their versions are listed in [go.mod](go.mod).
+All images were created using ImageGen; under the terms of use, OpenAI transfers the rights to the output, if any such rights exist.
+
 ## AI-Assisted Development
 
 This project was largely developed with the assistance of OpenAI Codex. The initial implementation, tests, writing documentation and git tree rewriting were developed through an AI-assisted coding workflow using GPT-6.2 Astra (initial planning), GPT-6.2 Sol (implementation and other), GPT-6.3 Astra (git tree rewrite, follow-up planning).
