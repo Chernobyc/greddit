@@ -218,6 +218,20 @@ a:hover {
   pointer-events: none;
 }
 
+.community-cover {
+  min-height: 12rem;
+  background-color: var(--forest-deep);
+  background-image:
+    linear-gradient(90deg, rgba(13, 36, 27, .88), rgba(13, 36, 27, .58) 56%, rgba(13, 36, 27, .43)),
+    url("/static/community-cover.webp");
+  background-position: center;
+  background-size: cover;
+}
+
+.community-cover::after {
+  content: none;
+}
+
 .feed-banner-copy {
   max-width: 31rem;
   min-width: 0;
@@ -688,6 +702,14 @@ a:hover {
 
   .feed-banner {
     min-height: 6.85rem;
+  }
+
+  .community-cover {
+    min-height: 10.75rem;
+    background-image:
+      linear-gradient(150deg, rgba(13, 36, 27, .78), rgba(13, 36, 27, .55)),
+      url("/static/community-cover.webp");
+    background-position: 62% center;
   }
 
   .feed-card {

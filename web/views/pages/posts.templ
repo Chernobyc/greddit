@@ -57,7 +57,7 @@ type PostForm struct {
 
 templ Feed(data FeedPage) {
 	@layout(data.Heading+" · Greddit", data.Username, feedSection(data)) {
-		<header class="feed-banner">
+		<header class={ "feed-banner", templ.KV("community-cover", data.Community != nil) }>
 			<div class="feed-banner-copy">
 				<h1>{ data.Heading }</h1>
 				if data.Community != nil {
