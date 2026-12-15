@@ -19,7 +19,7 @@ type handler struct {
 	communities *communities.Service
 }
 
-// RegisterRoutes adds the public feeds, post pages, and the publication form to Echo.
+// RegisterRoutes adds the public feeds, post pages, and author-only forms to Echo.
 func RegisterRoutes(e *echo.Echo, service *Service, communityService *communities.Service) {
 	h := handler{posts: service, communities: communityService}
 	formLimit := middleware.BodyLimit(128 * 1024)
@@ -29,6 +29,8 @@ func RegisterRoutes(e *echo.Echo, service *Service, communityService *communitie
 	e.GET("/r/:slug/posts/new", h.newPost, auth.RequireUser)
 	e.POST("/r/:slug/posts", h.createPost, auth.RequireUser, formLimit)
 	e.GET("/posts/:id", h.showPost)
+	e.GET("/posts/:id/edit", h.editPost, auth.RequireUser)
+	e.POST("/posts/:id/edit", h.updatePost, auth.RequireUser, formLimit)
 }
 
 func (h *handler) feed(c *echo.Context) error {
@@ -109,8 +111,43 @@ func (h *handler) showPost(c *echo.Context) error {
 			ID: row.Post.ID, Title: row.Post.Title, Community: row.CommunitySlug, Author: row.Author,
 			PublishedAt: row.Post.CreatedAt.Time,
 		},
-		Body: row.Post.Body,
+		Body: row.Post.Body, CanEdit: row.Post.AuthorID == user.ID && user.Username != "",
 	}))
+}
+
+func (h *handler) editPost(c *echo.Context) error {
+	form, err := h.editablePost(c)
+	if err != nil {
+		return err
+	}
+	return webhttp.Render(c, http.StatusOK, pages.PostEditor(auth.CurrentUser(c).Username, form))
+}
+
+func (h *handler) updatePost(c *echo.Context) error {
+	form, err := h.editablePost(c)
+	if err != nil {
+		return err
+	}
+	if err := readPostForm(c, &form); err != nil {
+		return err
+	}
+	user := auth.CurrentUser(c)
+	if err := h.posts.Update(c.Request().Context(), form.ID, user.ID, form.Title, form.Body); err != nil {
+		return postFormError(c, user.Username, form, err)
+	}
+	return c.Redirect(http.StatusSeeOther, postPath(form.ID))
+}
+
+func (h *handler) editablePost(c *echo.Context) (pages.PostForm, error) {
+	id, err := postID(c)
+	if err != nil {
+		return pages.PostForm{}, err
+	}
+	row, err := h.posts.GetForAuthor(c.Request().Context(), id, auth.CurrentUser(c).ID)
+	if err != nil {
+		return pages.PostForm{}, httpError(err)
+	}
+	return pages.PostForm{ID: id, Community: row.CommunitySlug, Title: row.Post.Title, Body: row.Post.Body}, nil
 }
 
 func readPostForm(c *echo.Context, form *pages.PostForm) error {
@@ -150,6 +187,8 @@ func httpError(err error) error {
 	switch {
 	case errors.Is(err, errPostNotFound), errors.Is(err, errCommunityNotFound), errors.Is(err, communities.ErrNotFound):
 		return echo.ErrNotFound
+	case errors.Is(err, errNotAuthor):
+		return echo.ErrForbidden
 	default:
 		return err
 	}

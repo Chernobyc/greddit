@@ -16,6 +16,7 @@ import (
 var (
 	errPostNotFound      = errors.New("post not found")
 	errCommunityNotFound = errors.New("community not found")
+	errNotAuthor         = errors.New("user is not the author")
 	errTitle             = errors.New("invalid post title")
 	errBody              = errors.New("invalid post body")
 )
@@ -49,6 +50,18 @@ func (s *Service) Get(ctx context.Context, id int64) (sqlc.GetPostRow, error) {
 	return post, err
 }
 
+// GetForAuthor loads a post only if the given user can change it.
+func (s *Service) GetForAuthor(ctx context.Context, id, authorID int64) (sqlc.GetPostRow, error) {
+	post, err := s.Get(ctx, id)
+	if err != nil {
+		return sqlc.GetPostRow{}, err
+	}
+	if post.Post.AuthorID != authorID {
+		return sqlc.GetPostRow{}, errNotAuthor
+	}
+	return post, nil
+}
+
 // Create validates and publishes a text post in an existing community.
 func (s *Service) Create(ctx context.Context, slug string, authorID int64, title, body string) (int64, error) {
 	title, body = strings.TrimSpace(title), strings.TrimSpace(body)
@@ -62,6 +75,22 @@ func (s *Service) Create(ctx context.Context, slug string, authorID int64, title
 		err = errCommunityNotFound
 	}
 	return id, err
+}
+
+// Update validates the text and updates the post if the user still owns it.
+func (s *Service) Update(ctx context.Context, id, authorID int64, title, body string) error {
+	title, body = strings.TrimSpace(title), strings.TrimSpace(body)
+	if err := validatePost(title, body); err != nil {
+		return err
+	}
+	rows, err := s.queries.UpdatePost(ctx, sqlc.UpdatePostParams{
+		ID: id, AuthorID: authorID, Title: title, Body: body,
+	})
+	if err != nil || rows != 0 {
+		return err
+	}
+	_, err = s.GetForAuthor(ctx, id, authorID)
+	return err
 }
 
 func validatePost(title, body string) error {

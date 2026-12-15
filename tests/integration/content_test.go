@@ -57,4 +57,15 @@ func TestCommunitiesAndPosts(t *testing.T) {
 	if !strings.HasPrefix(css.Header().Get("Content-Type"), "text/css") {
 		t.Fatal("Bootstrap stylesheet did not have a CSS content type")
 	}
+
+	updated := url.Values{"title": {"Working with contexts"}, "body": {"Updated body"}}
+	expectResponse(t, send(http.MethodGet, location+"/edit", nil, author, false), http.StatusOK, "")
+	expectResponse(t, send(http.MethodGet, location+"/edit", nil, reader, false), http.StatusForbidden, "")
+	expectResponse(t, send(http.MethodPost, location+"/edit", updated, reader, false), http.StatusForbidden, "")
+	expectResponse(t, send(http.MethodPost, location+"/edit", updated, author, false), http.StatusSeeOther, location)
+	edited := send(http.MethodGet, location, nil, reader, false)
+	expectResponse(t, edited, http.StatusOK, "")
+	if !strings.Contains(edited.Body.String(), updated.Get("body")) {
+		t.Fatal("edited body missing from the post")
+	}
 }

@@ -112,3 +112,28 @@ func (q *Queries) ListPosts(ctx context.Context, communityID pgtype.Int8) ([]Lis
 	}
 	return items, nil
 }
+
+const updatePost = `-- name: UpdatePost :execrows
+UPDATE posts SET title = $3, body = $4, updated_at = now()
+WHERE id = $1 AND author_id = $2
+`
+
+type UpdatePostParams struct {
+	ID       int64
+	AuthorID int64
+	Title    string
+	Body     string
+}
+
+func (q *Queries) UpdatePost(ctx context.Context, arg UpdatePostParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updatePost,
+		arg.ID,
+		arg.AuthorID,
+		arg.Title,
+		arg.Body,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
