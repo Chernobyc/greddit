@@ -19,7 +19,11 @@ import (
 // NewHTTPHandler builds the handler used by the server and integration tests.
 func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, error) {
 	queries := sqlc.New(pool)
-	accounts := auth.NewHandler(auth.NewService(queries))
+	service, err := auth.NewService(queries)
+	if err != nil {
+		return nil, err
+	}
+	accounts := auth.NewHandler(service)
 	e := echo.New()
 	e.Logger = logger
 	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
@@ -35,10 +39,11 @@ func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, erro
 		},
 	}))
 	e.Use(middleware.Recover())
+	e.Use(accounts.LoadUser)
 	accounts.RegisterRoutes(e)
 
 	e.GET("/", func(c *echo.Context) error {
-		return webhttp.Render(c, http.StatusOK, pages.Home())
+		return webhttp.Render(c, http.StatusOK, pages.Home(auth.CurrentUser(c).Username))
 	})
 	e.StaticFS("/static", static.Files)
 

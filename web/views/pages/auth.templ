@@ -4,10 +4,19 @@ type AuthForm struct {
 	Username      string
 	UsernameError string
 	PasswordError string
+	Error         string
 }
 
 templ Register(form AuthForm) {
-	@authPage("Sign up", "/register", "Create account", "new-password", form)
+	@authPage("Sign up", "/register", "Create account", "new-password", form) {
+		<a href="/login">Sign in</a>
+	}
+}
+
+templ Login(form AuthForm) {
+	@authPage("Sign in", "/login", "Sign in", "current-password", form) {
+		<a href="/register">Sign up</a>
+	}
 }
 
 templ authPage(title, action, submit, passwordAutocomplete string, form AuthForm) {
@@ -15,6 +24,9 @@ templ authPage(title, action, submit, passwordAutocomplete string, form AuthForm
 		<div class="panel auth-panel">
 			<h1 class="page-title mb-4">{ title }</h1>
 			<form class="d-grid gap-3" method="post" action={ templ.SafeURL(action) }>
+				if form.Error != "" {
+					<p class="text-danger mb-0" role="alert">{ form.Error }</p>
+				}
 				<div>
 					<label class="form-label" for="username">Username</label>
 					<input class="form-control" id="username" name="username" autocomplete="username" value={ form.Username } required/>
@@ -31,6 +43,9 @@ templ authPage(title, action, submit, passwordAutocomplete string, form AuthForm
 				</div>
 				<button class="btn btn-dark" type="submit">{ submit }</button>
 			</form>
+			<div class="mt-3 text-center small">
+				{ children... }
+			</div>
 		</div>
 	}
 }

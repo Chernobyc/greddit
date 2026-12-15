@@ -24,13 +24,14 @@ import (
 	"github.com/Chernobyc/greddit/internal/app"
 )
 
-func TestRegistration(t *testing.T) {
+func TestAccountLifecycle(t *testing.T) {
 	pool := startDatabase(t)
 	send := testBrowser(t, pool)
 
 	credentials := url.Values{"username": {"alice"}, "password": {"test password"}}
 	expectResponse(t, send(http.MethodGet, "/register", nil, nil, false), http.StatusOK, "")
-	expectResponse(t, send(http.MethodPost, "/register", credentials, nil, false), http.StatusSeeOther, "/")
+	expectResponse(t, send(http.MethodGet, "/login", nil, nil, false), http.StatusOK, "")
+	expectResponse(t, send(http.MethodPost, "/register", credentials, nil, false), http.StatusSeeOther, "/login")
 	expectResponse(t, send(http.MethodPost, "/register", credentials, nil, false), http.StatusUnprocessableEntity, "")
 
 	longPassword := strings.Repeat("é", 37)
@@ -40,6 +41,45 @@ func TestRegistration(t *testing.T) {
 	if strings.Contains(invalidRegistration.Body.String(), longPassword) {
 		t.Fatal("registration error page redisplayed the password")
 	}
+	badCredentials := url.Values{"username": {"alice"}, "password": {"wrong password"}}
+	expectResponse(t, send(http.MethodPost, "/login", badCredentials, nil, false), http.StatusUnprocessableEntity, "")
+	expectResponse(t, send(http.MethodPost, "/login", credentials, nil, true), http.StatusForbidden, "")
+
+	login := send(http.MethodPost, "/login", credentials, nil, false)
+	expectResponse(t, login, http.StatusSeeOther, "/")
+	cookie := responseCookie(t, login)
+	if !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/" ||
+		cookie.Secure || cookie.Expires.Before(time.Now()) {
+		t.Fatal("session cookie has incorrect attributes")
+	}
+	home := send(http.MethodGet, "/", nil, cookie, false)
+	expectResponse(t, home, http.StatusOK, "")
+	if !strings.Contains(home.Body.String(), "u/alice") {
+		t.Fatal("home page did not recognize the session")
+	}
+
+	secondLogin := send(http.MethodPost, "/login", credentials, cookie, false)
+	expectResponse(t, secondLogin, http.StatusSeeOther, "/")
+	replacement := responseCookie(t, secondLogin)
+	if replacement.Value == cookie.Value {
+		t.Fatal("login did not rotate the token")
+	}
+	expectResponse(t, send(http.MethodPost, "/logout", nil, cookie, false), http.StatusSeeOther, "/login")
+	expectResponse(t, send(http.MethodPost, "/logout", nil, replacement, true), http.StatusForbidden, "")
+	logout := send(http.MethodPost, "/logout", nil, replacement, false)
+	expectResponse(t, logout, http.StatusSeeOther, "/")
+	if responseCookie(t, logout).MaxAge >= 0 {
+		t.Fatal("logout did not expire the session cookie")
+	}
+	expectResponse(t, send(http.MethodPost, "/logout", nil, replacement, false), http.StatusSeeOther, "/login")
+
+	login = send(http.MethodPost, "/login", credentials, nil, false)
+	expectResponse(t, login, http.StatusSeeOther, "/")
+	cookie = responseCookie(t, login)
+	if _, err := pool.Exec(t.Context(), "UPDATE sessions SET expires_at = now()"); err != nil {
+		t.Fatal(err)
+	}
+	expectResponse(t, send(http.MethodPost, "/logout", nil, cookie, false), http.StatusSeeOther, "/login")
 }
 
 type browser func(method, path string, form url.Values, cookie *http.Cookie, crossSite bool, headers ...http.Header) *httptest.ResponseRecorder
@@ -72,6 +112,15 @@ func testBrowser(t *testing.T, pool *pgxpool.Pool) browser {
 		handler.ServeHTTP(w, req)
 		return w
 	}
+}
+
+func signInUser(t *testing.T, send browser, username string) *http.Cookie {
+	t.Helper()
+	form := url.Values{"username": {username}, "password": {"test password"}}
+	expectResponse(t, send(http.MethodPost, "/register", form, nil, false), http.StatusSeeOther, "/login")
+	response := send(http.MethodPost, "/login", form, nil, false)
+	expectResponse(t, response, http.StatusSeeOther, "/")
+	return responseCookie(t, response)
 }
 
 func startDatabase(t *testing.T) *pgxpool.Pool {
@@ -113,4 +162,15 @@ func expectResponse(t *testing.T, response *httptest.ResponseRecorder, status in
 	if got := response.Header().Get("Location"); response.Code != status || got != location {
 		t.Fatalf("got status %d and Location %q, want %d and %q", response.Code, got, status, location)
 	}
+}
+
+func responseCookie(t *testing.T, response *httptest.ResponseRecorder) *http.Cookie {
+	t.Helper()
+	for _, cookie := range response.Result().Cookies() {
+		if cookie.Name == "greddit_session" {
+			return cookie
+		}
+	}
+	t.Fatal("response did not set a session cookie")
+	return nil
 }

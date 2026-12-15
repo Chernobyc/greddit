@@ -26,3 +26,19 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (int64, 
 	}
 	return result.RowsAffected(), nil
 }
+
+const getUserByUsername = `-- name: GetUserByUsername :one
+SELECT id, password_hash FROM users WHERE username = $1
+`
+
+type GetUserByUsernameRow struct {
+	ID           int64
+	PasswordHash string
+}
+
+func (q *Queries) GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error) {
+	row := q.db.QueryRow(ctx, getUserByUsername, username)
+	var i GetUserByUsernameRow
+	err := row.Scan(&i.ID, &i.PasswordHash)
+	return i, err
+}

@@ -19,7 +19,15 @@ templ layout(title, username, activeSection string) {
 						Greddit
 					</a>
 					<nav class="account-nav" aria-label="Account">
+						if username == "" {
+							<a class="btn btn-outline-dark btn-sm" href="/login">Sign in</a>
 							<a class="btn btn-dark btn-sm" href="/register">Sign up</a>
+						} else {
+								<span>u/{ username }</span>
+							<form method="post" action="/logout">
+								<button type="submit" class="btn btn-outline-dark btn-sm">Sign out</button>
+							</form>
+						}
 					</nav>
 				</div>
 			</header>
@@ -50,8 +58,8 @@ templ sectionLink(path, icon, label string, active bool) {
 	</a>
 }
 
-templ Home() {
-	@layout("Greddit", "", "/") {
+templ Home(username string) {
+	@layout("Greddit", username, "/") {
 		<h1>Greddit</h1>
 	}
 }
