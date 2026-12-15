@@ -82,10 +82,22 @@ func run(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if baseExists {
+	expansionExists, err := demoBatchExists(ctx, queries, expansionAccounts, expansionCommunities)
+	if err != nil {
+		return false, err
+	}
+	if expansionExists {
+		if !baseExists {
+			return false, errDemoConflict
+		}
 		return false, nil
 	}
-	if err := seedDemo(ctx, queries); err != nil {
+	if !baseExists {
+		if err := seedDemo(ctx, queries); err != nil {
+			return false, err
+		}
+	}
+	if err := seedExpansion(ctx, queries, time.Now()); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
