@@ -2,13 +2,15 @@ package main
 
 import (
 	"context"
-
+	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Chernobyc/greddit/internal/app"
 	"github.com/Chernobyc/greddit/internal/config"
@@ -29,6 +31,19 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
+	}
+
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return errors.New("invalid database configuration")
+	}
+	defer pool.Close()
+
+	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	err = pool.Ping(pingCtx)
+	cancel()
+	if err != nil {
+		return errors.New("database connection failed")
 	}
 
 	handler := app.NewHTTPHandler(logger)

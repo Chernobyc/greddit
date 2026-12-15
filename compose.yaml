@@ -1,0 +1,21 @@
+x-postgres-config: &postgres-config
+  POSTGRES_USER: &postgres-user ${POSTGRES_USER:-greddit}
+  POSTGRES_PASSWORD: &postgres-password ${POSTGRES_PASSWORD:-greddit_local}
+  POSTGRES_DB: &postgres-db ${POSTGRES_DB:-greddit}
+
+services:
+  db:
+    image: postgres:17.9
+    environment: *postgres-config
+    ports:
+      - "127.0.0.1:${GREDDIT_DB_PORT:-15439}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+volumes:
+  postgres_data:
