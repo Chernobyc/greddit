@@ -72,8 +72,12 @@ templ Feed(data FeedPage) {
 		if len(data.Posts) == 0 {
 			<div class="empty-state">
 				if data.Page == 1 {
+					if data.Path == "/subscriptions" {
+						<p class="text-body-secondary mb-2">No posts in your subscriptions yet.</p>
+					} else {
 						<p class="text-body-secondary mb-2">No posts yet.</p>
-					if data.Path == "/" {
+					}
+					if data.Path == "/" || data.Path == "/subscriptions" {
 						<a class="btn btn-outline-dark btn-sm" href="/communities">Browse communities</a>
 					}
 				} else {
@@ -141,7 +145,7 @@ func feedSection(data FeedPage) string {
 	switch {
 	case data.Community != nil:
 		return "/communities"
-	case data.Path == "/":
+	case data.Path == "/" || data.Path == "/subscriptions":
 		return data.Path
 	default:
 		return ""

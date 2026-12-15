@@ -25,6 +25,7 @@ func RegisterRoutes(e *echo.Echo, service *Service, communityService *communitie
 	formLimit := middleware.BodyLimit(128 * 1024)
 
 	e.GET("/", h.feed)
+	e.GET("/subscriptions", h.feed, auth.RequireUser)
 	e.GET("/r/:slug", h.feed)
 	e.GET("/r/:slug/posts/new", h.newPost, auth.RequireUser)
 	e.POST("/r/:slug/posts", h.createPost, auth.RequireUser, formLimit)
@@ -38,11 +39,15 @@ func RegisterRoutes(e *echo.Echo, service *Service, communityService *communitie
 func (h *handler) feed(c *echo.Context) error {
 	ctx := c.Request().Context()
 	user := auth.CurrentUser(c)
-	filter := FeedFilter{Page: 1}
+	filter := FeedFilter{ViewerID: user.ID, Page: 1}
 	data := pages.FeedPage{
 		Username: user.Username,
 		Heading:  "Posts",
 		Path:     "/",
+	}
+	if c.Request().URL.Path == "/subscriptions" {
+		filter.SubscriptionsOnly = true
+		data.Heading, data.Path = "Subscription feed", "/subscriptions"
 	}
 	if slug := c.Param("slug"); slug != "" {
 		community, err := h.communities.Get(ctx, slug)

@@ -37,6 +37,9 @@ templ layout(title, username, activeSection string) {
 					<nav class="section-nav" aria-label="Main navigation">
 						@sectionLink("/", "⌂", "Home", activeSection == "/")
 						@sectionLink("/communities", "#", "Communities", activeSection == "/communities")
+						if username != "" {
+							@sectionLink("/subscriptions", "≡", "Subscriptions", activeSection == "/subscriptions")
+						}
 					</nav>
 					if username != "" && activeSection != "/communities" {
 						<a class="sidebar-create" href="/communities/new">

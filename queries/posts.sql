@@ -19,6 +19,10 @@ FROM posts
 JOIN communities ON communities.id = posts.community_id
 JOIN users ON users.id = posts.author_id
 WHERE (sqlc.narg(community_id)::bigint IS NULL OR posts.community_id = sqlc.narg(community_id))
+  AND (NOT sqlc.arg(subscriptions_only)::boolean OR EXISTS (
+      SELECT 1 FROM subscriptions
+      WHERE subscriptions.user_id = sqlc.arg(viewer_id) AND subscriptions.community_id = posts.community_id
+  ))
 ORDER BY posts.created_at DESC, posts.id DESC
 LIMIT sqlc.arg(page_size) OFFSET sqlc.arg(page_offset)::bigint;
 

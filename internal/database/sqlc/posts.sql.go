@@ -93,14 +93,20 @@ FROM posts
 JOIN communities ON communities.id = posts.community_id
 JOIN users ON users.id = posts.author_id
 WHERE ($1::bigint IS NULL OR posts.community_id = $1)
+  AND (NOT $2::boolean OR EXISTS (
+      SELECT 1 FROM subscriptions
+      WHERE subscriptions.user_id = $3 AND subscriptions.community_id = posts.community_id
+  ))
 ORDER BY posts.created_at DESC, posts.id DESC
-LIMIT $3 OFFSET $2::bigint
+LIMIT $5 OFFSET $4::bigint
 `
 
 type ListPostsParams struct {
-	CommunityID pgtype.Int8
-	PageOffset  int64
-	PageSize    int32
+	CommunityID       pgtype.Int8
+	SubscriptionsOnly bool
+	ViewerID          int64
+	PageOffset        int64
+	PageSize          int32
 }
 
 type ListPostsRow struct {
@@ -112,7 +118,13 @@ type ListPostsRow struct {
 }
 
 func (q *Queries) ListPosts(ctx context.Context, arg ListPostsParams) ([]ListPostsRow, error) {
-	rows, err := q.db.Query(ctx, listPosts, arg.CommunityID, arg.PageOffset, arg.PageSize)
+	rows, err := q.db.Query(ctx, listPosts,
+		arg.CommunityID,
+		arg.SubscriptionsOnly,
+		arg.ViewerID,
+		arg.PageOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}

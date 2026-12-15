@@ -35,16 +35,20 @@ func NewService(queries *sqlc.Queries) *Service {
 
 // FeedFilter determines which posts a page contains and how they are ordered.
 type FeedFilter struct {
-	CommunityID int64
-	Page        int64
+	ViewerID          int64
+	CommunityID       int64
+	Page              int64
+	SubscriptionsOnly bool
 }
 
 // List loads a page and reports whether more posts are available.
 func (s *Service) List(ctx context.Context, filter FeedFilter) ([]sqlc.ListPostsRow, bool, error) {
 	rows, err := s.queries.ListPosts(ctx, sqlc.ListPostsParams{
-		CommunityID: pgtype.Int8{Int64: filter.CommunityID, Valid: filter.CommunityID != 0},
-		PageOffset:  (filter.Page - 1) * pageSize,
-		PageSize:    pageSize + 1,
+		ViewerID:          filter.ViewerID,
+		CommunityID:       pgtype.Int8{Int64: filter.CommunityID, Valid: filter.CommunityID != 0},
+		SubscriptionsOnly: filter.SubscriptionsOnly,
+		PageOffset:        (filter.Page - 1) * pageSize,
+		PageSize:          pageSize + 1,
 	})
 	if len(rows) > pageSize {
 		return rows[:pageSize], true, err
