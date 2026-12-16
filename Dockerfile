@@ -10,6 +10,7 @@ COPY --from=lint-tool /usr/bin/golangci-lint /usr/local/bin/golangci-lint
 RUN go install github.com/go-task/task/v3/cmd/task@v3.55.0
 RUN go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
 RUN go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+RUN apk add --no-cache curl
 COPY go.mod go.sum ./
 RUN go mod download && go install "github.com/a-h/templ/cmd/templ@$(go list -m -f '{{.Version}}' github.com/a-h/templ)"
 COPY .golangci.yml Taskfile.yml sqlc.yaml ./
