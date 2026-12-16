@@ -114,7 +114,7 @@ func (h *Handler) login(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Could not sign in")
 	}
 
-	cookie := newSessionCookie(token, int(sessionTTL.Seconds()))
+	cookie := newSessionCookie(token, int(sessionTTL.Seconds())) //nolint:gosec // The local demo uses HTTP.
 	cookie.Expires = expires
 	c.SetCookie(cookie)
 	return c.Redirect(http.StatusSeeOther, "/")
@@ -137,7 +137,7 @@ func sessionToken(c *echo.Context) string {
 }
 
 func newSessionCookie(token string, maxAge int) *http.Cookie {
-	return &http.Cookie{
+	return &http.Cookie{ //nolint:gosec // The local demo uses HTTP.
 		Name: sessionCookie, Value: token, Path: "/",
 		MaxAge: maxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	}

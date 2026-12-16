@@ -29,7 +29,7 @@ func TestLocalDemoPoolConfig(t *testing.T) {
 }
 
 func TestLocalDemoPoolConfigReadsPostgresEnvironment(t *testing.T) {
-	expected := demoDBSettings{User: "demo_owner", Password: "local@demo:/%&", Database: "demo_data"}
+	expected := demoDBSettings{User: "demo_owner", Password: "local@demo:/%&", Database: "demo_data"} //nolint:gosec // Fixture for URL escaping.
 	t.Setenv("PGUSER", expected.User)
 	t.Setenv("PGPASSWORD", expected.Password)
 	t.Setenv("PGDATABASE", expected.Database)
