@@ -51,6 +51,10 @@ tasks:
     cmds:
       - golangci-lint run
 
+  security:
+    cmds:
+      - govulncheck ./...
+
   check:
     cmds:
       - task: eol:check
