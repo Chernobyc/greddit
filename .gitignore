@@ -2,6 +2,7 @@
 /.bin/
 /tmp/
 
+/docs/ai/*/pr.md
 /docs/schema/
 /docs/history-comparison.ru.md
 /docs/main-session_no_push.md
