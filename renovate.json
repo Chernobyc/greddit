@@ -1,0 +1,98 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "vulnerabilityAlerts": {
+    "enabled": true
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)Taskfile\\.yml$/",
+        "/(^|/)Dockerfile$/"
+      ],
+      "matchStrings": [
+        "go install (?:-tags='[^']+' )?(?<depName>[^\\s@]+?)/cmd/[^\\s@]+@(?<currentValue>v[0-9][^\\s]+)"
+      ],
+      "datasourceTemplate": "go"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/(ci|renovate)\\.yml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=docker\\s+\\w+_IMAGE: (?<depName>[^\\s:]+):(?<currentValue>[^\\s@]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "postUpdateOptions": [
+        "gomodTidy"
+      ]
+    },
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchDepTypes": [
+        "indirect"
+      ],
+      "enabled": true
+    },
+    {
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchPackageNames": [
+        "github.com/a-h/templ"
+      ],
+      "postUpgradeTasks": {
+        "commands": [
+          "go run github.com/a-h/templ/cmd/templ@{{newVersion}} generate"
+        ],
+        "fileFilters": [
+          "**/*_templ.go"
+        ],
+        "executionMode": "update",
+        "installTools": {
+          "golang": {}
+        }
+      }
+    },
+    {
+      "matchPackageNames": [
+        "github.com/pressly/goose/v3"
+      ],
+      "groupName": "Goose module and CLI"
+    },
+    {
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchPackageNames": [
+        "github.com/sqlc-dev/sqlc"
+      ],
+      "postUpgradeTasks": {
+        "commands": [
+          "go run github.com/sqlc-dev/sqlc/cmd/sqlc@{{newVersion}} generate"
+        ],
+        "fileFilters": [
+          "internal/database/sqlc/*.go"
+        ],
+        "executionMode": "update",
+        "installTools": {
+          "golang": {}
+        }
+      }
+    }
+  ]
+}
