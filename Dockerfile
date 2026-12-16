@@ -26,7 +26,7 @@ ENV CGO_ENABLED=0
 
 COPY go.mod go.sum ./
 RUN go mod download
-RUN go install -tags='no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' github.com/pressly/goose/v3/cmd/goose@v3.27.0
+RUN go install -tags='no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' github.com/pressly/goose/v3/cmd/goose@v3.30.2
 
 COPY cmd ./cmd
 COPY internal ./internal
@@ -34,7 +34,8 @@ COPY web ./web
 RUN go build -trimpath -o /out/greddit ./cmd/server && \
     go build -trimpath -o /out/greddit-seed ./cmd/seed
 
-FROM alpine:3.23.3
+FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+RUN apk upgrade --no-cache
 WORKDIR /app
 
 COPY --from=build /out/greddit /out/greddit-seed /go/bin/goose /usr/local/bin/
