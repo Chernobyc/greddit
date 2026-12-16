@@ -58,6 +58,11 @@ tasks:
       - task: generate:check
       - task: lint
 
+  precommit:generated:
+    cmds:
+      - task: fmt:check
+      - task: generate:check
+
   dev:
     cmds:
       - air -c .air.toml
