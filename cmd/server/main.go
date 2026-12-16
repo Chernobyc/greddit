@@ -66,7 +66,10 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		defer server.Close()
+		defer func() {
+			// Force-close any remaining connections after Shutdown returns.
+			_ = server.Close()
+		}()
 		return server.Shutdown(shutdownCtx)
 	}
 }

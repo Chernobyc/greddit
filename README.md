@@ -16,7 +16,7 @@ All images were created using ImageGen; under the terms of use, OpenAI transfers
 
 ## AI-Assisted Development
 
-This project was largely developed with the assistance of OpenAI Codex. The initial implementation, tests, writing documentation and git tree rewriting were developed through an AI-assisted coding workflow using GPT-6.2 Astra (initial planning), GPT-6.2 Sol (implementation and other), GPT-6.3 Astra (git tree rewrite, follow-up planning).
+This project was largely developed with the assistance of OpenAI Codex. The initial implementation, tests, writing documentation and git tree rewriting (a little commit writing) were developed through an AI-assisted coding workflow using GPT-6.2 Astra (initial planning), GPT-6.2 Sol (implementation and other), GPT-6.3 Astra (git tree rewrite, follow-up planning).
 The design decisions, safety constraints, source-code investigation, review prompts, and release direction were guided by the maintainer (Chernobyc).
 
 Architectural decisions, requirements, and final code validation remain the responsibility of the maintainer (Chernobyc).
@@ -51,6 +51,53 @@ Open <http://localhost:18765> and sign in with either demo account.
 Open `/r/demo_golang` as a guest to read the Go discussion. Sign in as Bob and open `/subscriptions` to find the same post, then change a vote or reply. Open Alice's username to see her profile. The demo includes six communities and enough posts to fill two pages of the global feed. Compare the newest and top-rated posts, then open Bob’s subscriptions to see his communities.
 
 To stop the demo and keep its data, run `docker compose --profile demo down`. Run the same startup command again to resume. The demo seeder adds the expanded set to older demo databases and keeps existing content and changes. Use `docker compose --profile demo logs seed` to see the seed output.
+
+## Development checks
+
+With Git and Docker Compose installed, run the same quality checks as CI:
+
+```sh
+docker compose run --build --rm tools task check
+git config --local core.hooksPath .githooks
+```
+
+The hook checks the staged snapshot. For changes to generator inputs or outputs,
+it also regenerates and compares the output. Build the tools image on the first
+run and let Docker Compose reuse it on subsequent runs.
+
+Use `docker compose run --build --rm tools task fmt` to format Go and templ files,
+and `docker compose run --build --rm tools task generate` to refresh sqlc and
+templ output. Stage the generated changes with their inputs. Git stores text
+files with LF, including on Windows checkout. Batch scripts use CRLF in the
+working tree.
+
+The CI workflow runs on pushes and pull requests. After the first successful
+run, require the `quality`, `test`, `integration`, `security` and `image`
+checks in the default branch ruleset. The nightly scan checks for newly reported
+Go and runtime-image vulnerabilities. The image check reports all findings and
+fails for high or critical findings with a published fix.
+
+### Dependency updates
+
+The Renovate workflow runs daily at 03:23 UTC and can also run manually. Enable
+GitHub Dependabot alerts and set the repository secret `RENOVATE_TOKEN` to a
+dedicated Renovate credential scoped to this repository. Grant it read access to
+Dependabot alerts and write access to contents, pull requests, issues and
+workflows so it can maintain the dashboard and update workflow files. Renovate
+opens PRs for direct and indirect Go dependencies, images, GitHub Actions and
+pinned CLI versions. Go update PRs include the tidied module files. Updates to templ or
+sqlc also regenerate their checked-in output.
+
+For the Bootstrap and HTMX files committed under `web/static`, use the
+release version and the SHA-256 digest of the upstream minified asset:
+
+```sh
+docker compose run --build --rm tools sh scripts/update-vendored.sh bootstrap VERSION SHA256
+docker compose run --build --rm tools sh scripts/update-vendored.sh htmx VERSION SHA256
+```
+
+Include any upstream license changes and update the version in the license
+section in the same commit.
 
 ## Configure local ports and database credentials
 

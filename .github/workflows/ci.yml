@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: ${{ matrix.check }}
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [quality, test, integration]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: docker build --target tools -t greddit-tools .
+      - if: matrix.check == 'quality'
+        run: docker run --rm -v "$PWD:/src:ro" greddit-tools task check
+      - if: matrix.check == 'test'
+        run: docker run --rm greddit-tools task test build
+      - if: matrix.check == 'integration'
+        env:
+          TESTCONTAINERS_HOST_OVERRIDE: host.docker.internal
+        run: |
+          docker run --rm --add-host host.docker.internal:host-gateway \
+            -e TESTCONTAINERS_HOST_OVERRIDE \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            greddit-tools task test:integration
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: docker build --target tools -t greddit-tools .
+      - run: docker run --rm greddit-tools task security
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: docker build -t greddit-ci .
+      - run: docker save greddit-ci -o greddit-ci.tar
+      - name: Scan the built application image
+        env:
+          # renovate: datasource=docker
+          TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+        run: |
+          docker volume create trivy-cache
+          docker run --rm -v "$PWD/greddit-ci.tar:/scan/image.tar:ro" \
+            -v trivy-cache:/root/.cache/trivy "$TRIVY_IMAGE" image --input /scan/image.tar \
+            --scanners vuln --no-progress --exit-code 0
+          docker run --rm -v "$PWD/greddit-ci.tar:/scan/image.tar:ro" \
+            -v trivy-cache:/root/.cache/trivy "$TRIVY_IMAGE" image --input /scan/image.tar \
+            --scanners vuln --no-progress --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1

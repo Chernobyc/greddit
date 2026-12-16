@@ -4,3 +4,6 @@
 .bin
 tmp
 docs/schema
+.aws
+.agents
+.codex

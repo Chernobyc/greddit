@@ -8,9 +8,8 @@ tasks:
       - test -f .env || cp .env.example .env
       - go mod download
       - go install github.com/air-verse/air@v1.65.3
-      - go install github.com/a-h/templ/cmd/templ@v0.3.1118
       - go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.30.0
-      - go install -tags='no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' github.com/pressly/goose/v3/cmd/goose@v3.27.0
+      - go install -tags='no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb' github.com/pressly/goose/v3/cmd/goose@v3.30.2
 
   db:up:
     cmds:
@@ -29,7 +28,44 @@ tasks:
   generate:
     cmds:
       - sqlc generate
-      - templ generate
+      - sh scripts/templ.sh generate
+
+  fmt:
+    cmds:
+      - gofmt -w cmd internal tests web
+      - sh scripts/templ.sh fmt web
+
+  fmt:check:
+    cmds:
+      - sh scripts/check-format.sh
+
+  eol:check:
+    cmds:
+      - sh scripts/check-eol.sh
+
+  generate:check:
+    cmds:
+      - sh scripts/check-generated.sh
+
+  lint:
+    cmds:
+      - golangci-lint run
+
+  security:
+    cmds:
+      - govulncheck ./...
+
+  check:
+    cmds:
+      - task: eol:check
+      - task: fmt:check
+      - task: generate:check
+      - task: lint
+
+  precommit:generated:
+    cmds:
+      - task: fmt:check
+      - task: generate:check
 
   dev:
     cmds:

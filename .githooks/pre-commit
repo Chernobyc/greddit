@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+
+git diff --cached --check
+sh scripts/check-eol.sh --index
+
+# Check an index snapshot so partially staged edits are checked as committed.
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+git checkout-index --all --prefix="$snapshot/"
+
+check=fmt:check
+paths=$(git diff --cached --name-only --no-renames)
+if printf '%s\n' "$paths" | grep -Eq '(^((queries|migrations|internal/database/sqlc)/|sqlc\.yaml$|go\.(mod|sum)$|Taskfile\.yml$|Dockerfile$|scripts/templ\.sh$)|\.templ$|_templ\.go$)'; then
+    check=precommit:generated
+fi
+
+# Docker Desktop expects a Windows path when Git invokes the hook through sh.
+if command -v cygpath >/dev/null 2>&1; then
+    snapshot_source=$(cygpath -m "$snapshot")
+else
+    snapshot_source=$snapshot
+fi
+GREDDIT_TOOLS_SOURCE="$snapshot_source" docker compose --profile tools run --build --rm tools task "$check"

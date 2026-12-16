@@ -72,7 +72,10 @@ func run(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, errors.New("could not connect to the local demo database")
 	}
-	defer tx.Rollback(context.Background())
+	defer func() {
+		// Commit closes the transaction. Preserve any error from the seed operation.
+		_ = tx.Rollback(context.Background())
+	}()
 
 	queries := sqlc.New(tx)
 	if err := queries.LockDemoSeed(ctx); err != nil {

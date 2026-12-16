@@ -11,6 +11,18 @@ x-postgres-client: &postgres-client
 x-postgres-url: &postgres-url postgres://db:5432?sslmode=disable
 
 services:
+  tools:
+    profiles: [tools]
+    build:
+      context: .
+      target: tools
+    working_dir: /src
+    volumes:
+      - type: bind
+        source: ${GREDDIT_TOOLS_SOURCE:-.}
+        target: /src
+      - go-build-cache:/root/.cache/go-build
+
   db:
     image: postgres:17.9
     environment: *postgres-config
@@ -80,3 +92,4 @@ services:
 
 volumes:
   postgres_data:
+  go-build-cache:
