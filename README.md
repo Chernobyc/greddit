@@ -16,7 +16,7 @@ All images were created using ImageGen; under the terms of use, OpenAI transfers
 
 ## AI-Assisted Development
 
-This project was largely developed with the assistance of OpenAI Codex. The initial implementation, tests, writing documentation and git tree rewriting were developed through an AI-assisted coding workflow using GPT-6.2 Astra (initial planning), GPT-6.2 Sol (implementation and other), GPT-6.3 Astra (git tree rewrite, follow-up planning).
+This project was largely developed with the assistance of OpenAI Codex. The initial implementation, tests, writing documentation and git tree rewriting (a little commit writing) were developed through an AI-assisted coding workflow using GPT-6.2 Astra (initial planning), GPT-6.2 Sol (implementation and other), GPT-6.3 Astra (git tree rewrite, follow-up planning).
 The design decisions, safety constraints, source-code investigation, review prompts, and release direction were guided by the maintainer (Chernobyc).
 
 Architectural decisions, requirements, and final code validation remain the responsibility of the maintainer (Chernobyc).
