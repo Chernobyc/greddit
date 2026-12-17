@@ -8,8 +8,8 @@ Each cycle has its own `spec.md` and `plan.md` in the directory listed below.
 | 1 | `01-authentication/` | Authentication, password policy and storage, sessions, cookies, account changes, recovery, deletion and content ownership after deletion | Implemented, verified and committed |
 | 2 | `02-abuse-prevention/` | Login throttling, abuse prevention, timeouts and resource limits | Implemented, verified and committed |
 | 3 | `03-web-security/` | CSRF and XSS defenses, response headers, HTMX and input validation | Implemented, verified and committed |
-| 4 | `04-authorization-database/` | Access control, ownership checks, database privileges, data integrity and secrets | Implemented and verified locally. Awaiting maintainer commit and CI. |
-| 5 | `05-logging-monitoring/` | Error disclosure, security events, log protection and monitoring | Pending |
+| 4 | `04-authorization-database/` | Access control, ownership checks, database privileges, data integrity and secrets | Implemented, verified locally and committed |
+| 5 | `05-logging-monitoring/` | Error disclosure, security events, log protection and monitoring | Implemented, verified locally and committed. CI pending. |
 | 6 | `06-security-review/` | Review reported issues, track remediation and verify regression coverage | Pending |
 
 ## Cycle workflow
