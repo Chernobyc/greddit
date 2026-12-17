@@ -22,11 +22,11 @@ func RegisterRoutes(e *echo.Echo, service *Service, writeLimit, interactionsLimi
 	h := handler{comments: service}
 	formLimit := middleware.BodyLimit(40 * 1024)
 
-	e.POST("/posts/:id/comments", h.create, auth.RequireUser, writeLimit, formLimit)
+	e.POST("/posts/:id/comments", h.create, auth.RequireUser, writeLimit, formLimit, webhttp.Form("body", "parent_id"))
 	e.GET("/comments/:id/edit", h.edit, auth.RequireUser)
-	e.POST("/comments/:id/edit", h.update, auth.RequireUser, writeLimit, formLimit)
-	e.POST("/comments/:id/delete", h.delete, auth.RequireUser)
-	e.POST("/comments/:id/vote", h.vote, auth.RequireUser, interactionsLimit, middleware.BodyLimit(1024))
+	e.POST("/comments/:id/edit", h.update, auth.RequireUser, writeLimit, formLimit, webhttp.Form("body"))
+	e.POST("/comments/:id/delete", h.delete, auth.RequireUser, middleware.BodyLimit(1024), webhttp.Form())
+	e.POST("/comments/:id/vote", h.vote, auth.RequireUser, interactionsLimit, middleware.BodyLimit(1024), webhttp.Form("value"))
 }
 
 func (h *handler) create(c *echo.Context) error {
@@ -35,15 +35,13 @@ func (h *handler) create(c *echo.Context) error {
 		return err
 	}
 	r := c.Request()
-	if err := r.ParseForm(); err != nil {
-		return echo.ErrBadRequest
-	}
 	form := pages.CommentForm{PostID: postID, Body: r.PostForm.Get("body")}
 	if parent := r.PostForm.Get("parent_id"); parent != "" {
-		form.ParentID, err = strconv.ParseInt(parent, 10, 64)
-		if err != nil || form.ParentID < 1 {
+		id, valid := webhttp.PositiveID(parent, 64)
+		if !valid {
 			return echo.ErrBadRequest
 		}
+		form.ParentID = id
 	}
 	user := auth.CurrentUser(c)
 	id, err := h.comments.Create(r.Context(), postID, form.ParentID, user.ID, form.Body)
@@ -82,9 +80,6 @@ func (h *handler) update(c *echo.Context) error {
 		return err
 	}
 	r := c.Request()
-	if err := r.ParseForm(); err != nil {
-		return echo.ErrBadRequest
-	}
 	user := auth.CurrentUser(c)
 	body := r.PostForm.Get("body")
 	postID, err := h.comments.Update(r.Context(), id, user.ID, body)
@@ -126,8 +121,8 @@ func commentLocation(postID, commentID int64) string {
 }
 
 func routeID(c *echo.Context) (int64, error) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || id < 1 {
+	id, valid := webhttp.PositiveID(c.Param("id"), 64)
+	if !valid {
 		return 0, echo.ErrNotFound
 	}
 	return id, nil

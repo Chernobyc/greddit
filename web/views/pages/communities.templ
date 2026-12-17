@@ -48,6 +48,7 @@ templ NewCommunity(username string, form CommunityForm) {
 		<a class="link-secondary" href="/communities">All communities</a>
 		<h1 class="page-title mt-3 mb-4">Create community</h1>
 		<form class="panel form-panel" method="post" action="/communities">
+			@formToken()
 			<div class="mb-3">
 				<label class="form-label" for="slug">Name</label>
 				<div class="input-group">

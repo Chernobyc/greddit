@@ -30,20 +30,17 @@ func RegisterRoutes(e *echo.Echo, service *Service, createLimit, interactionsLim
 	}, auth.RequireUser)
 	e.POST("/communities", func(c *echo.Context) error {
 		return createCommunity(c, service)
-	}, auth.RequireUser, createLimit, middleware.BodyLimit(16*1024))
+	}, auth.RequireUser, createLimit, middleware.BodyLimit(16*1024), webhttp.Form("slug", "description"))
 	e.POST("/r/:slug/subscribe", func(c *echo.Context) error {
 		return setSubscription(c, service, true)
-	}, auth.RequireUser, interactionsLimit)
+	}, auth.RequireUser, interactionsLimit, middleware.BodyLimit(1024), webhttp.Form())
 	e.POST("/r/:slug/unsubscribe", func(c *echo.Context) error {
 		return setSubscription(c, service, false)
-	}, auth.RequireUser, interactionsLimit)
+	}, auth.RequireUser, interactionsLimit, middleware.BodyLimit(1024), webhttp.Form())
 }
 
 func createCommunity(c *echo.Context, service *Service) error {
 	r := c.Request()
-	if err := r.ParseForm(); err != nil {
-		return echo.ErrBadRequest
-	}
 	form := pages.CommunityForm{
 		Slug: r.PostForm.Get("slug"), Description: r.PostForm.Get("description"),
 	}
@@ -66,6 +63,9 @@ func createCommunity(c *echo.Context, service *Service) error {
 
 func setSubscription(c *echo.Context, service *Service, wantSubscribed bool) error {
 	slug := c.Param("slug")
+	if !ValidSlug(slug) {
+		return echo.ErrNotFound
+	}
 	err := service.SetSubscription(c.Request().Context(), slug, auth.CurrentUser(c).ID, wantSubscribed)
 	if errors.Is(err, ErrNotFound) {
 		return echo.ErrNotFound

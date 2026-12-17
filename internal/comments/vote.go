@@ -44,9 +44,6 @@ func (h *handler) vote(c *echo.Context) error {
 		return err
 	}
 	r := c.Request()
-	if err := r.ParseForm(); err != nil {
-		return echo.ErrBadRequest
-	}
 	value, err := strconv.ParseInt(r.PostForm.Get("value"), 10, 16)
 	if err != nil {
 		return echo.ErrBadRequest

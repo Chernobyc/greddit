@@ -5,6 +5,7 @@ import "github.com/caarlos0/env/v11"
 
 // Config contains the HTTP listen address and PostgreSQL connection URL.
 type Config struct {
+	CSRFSigningKey      string   `env:"CSRF_SIGNING_KEY"`
 	TrustedProxies      []string `env:"TRUSTED_PROXIES"`
 	SessionCookieSecure bool     `env:"SESSION_COOKIE_SECURE" envDefault:"false"`
 	HTTPAddr            string   `env:"HTTP_ADDR" envDefault:"127.0.0.1:18765"`

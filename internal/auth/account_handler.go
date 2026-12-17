@@ -45,9 +45,6 @@ func (h *Handler) logoutAll(c *echo.Context) error {
 
 func (h *Handler) changePassword(c *echo.Context) error {
 	r := c.Request()
-	if err := r.ParseForm(); err != nil {
-		return formError(err)
-	}
 	release, err := h.passwordSlot(c)
 	if err != nil {
 		return err
@@ -64,9 +61,6 @@ func (h *Handler) changePassword(c *echo.Context) error {
 
 func (h *Handler) rename(c *echo.Context) error {
 	r := c.Request()
-	if err := r.ParseForm(); err != nil {
-		return formError(err)
-	}
 	release, err := h.passwordSlot(c)
 	if err != nil {
 		return err
@@ -81,9 +75,6 @@ func (h *Handler) rename(c *echo.Context) error {
 
 func (h *Handler) deleteAccount(c *echo.Context) error {
 	r := c.Request()
-	if err := r.ParseForm(); err != nil {
-		return formError(err)
-	}
 	if r.PostForm.Get("confirm") != "yes" {
 		return renderAccount(c, http.StatusUnprocessableEntity, "Confirm that you want to delete your account.")
 	}
@@ -105,9 +96,8 @@ func (h *Handler) showRecovery(c *echo.Context) error {
 
 func (h *Handler) recoverAccount(c *echo.Context) error {
 	r := c.Request()
-	parseErr := r.ParseForm()
 	username := r.PostForm.Get("username")
-	releaseAttempt, err := h.reserveCredentials(c, h.recoveryLimits, username, parseErr)
+	releaseAttempt, err := reserveCredentialFailure(c, h.recoveryLimits, username)
 	if err != nil {
 		return err
 	}

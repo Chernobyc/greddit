@@ -176,3 +176,11 @@ connections have timeouts of 5, 15, 20 and 60 seconds respectively. Handlers
 have 15 seconds and database operations have up to 5 seconds within that
 budget. The server allows 12 PostgreSQL connections and four concurrent
 HTTP password operations per process.
+
+### Browser request protection
+
+Greddit requires a signed CSRF token for ordinary and HTMX form submissions.
+Reload an expired guest form before resubmitting it. The single-instance demo
+generates its signing key at startup. Set `CSRF_SIGNING_KEY` to a secret
+32-byte value encoded in standard base64 to preserve tokens across restarts
+or share signing across replicas. Keep the key outside the repository.

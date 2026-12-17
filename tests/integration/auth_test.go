@@ -88,32 +88,79 @@ type browser func(method, path string, form url.Values, cookie *http.Cookie, cro
 
 func testBrowser(t *testing.T, pool *pgxpool.Pool) browser {
 	t.Helper()
-	handler, err := app.NewHTTPHandler(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), false, nil)
+	handler := testHandler(t, pool, false)
+	return func(method, path string, form url.Values, cookie *http.Cookie, crossSite bool, headers ...http.Header) *httptest.ResponseRecorder {
+		t.Helper()
+		var guestCookie *http.Cookie
+		if method == http.MethodPost {
+			tokenPage := rawWebRequest(handler, http.MethodGet, "/login", nil, cookie, nil, false)
+			form = withCSRF(form, csrfValue(t, tokenPage.Body.String()))
+			guestCookie = guestCSRFCookie(tokenPage.Result())
+		}
+		return rawWebRequest(handler, method, path, form, cookie, guestCookie, crossSite, headers...)
+	}
+}
+
+func testHandler(t *testing.T, pool *pgxpool.Pool, secure bool) http.Handler {
+	t.Helper()
+	handler, err := app.NewHTTPHandler(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), secure, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return func(method, path string, form url.Values, cookie *http.Cookie, crossSite bool, headers ...http.Header) *httptest.ResponseRecorder {
-		t.Helper()
-		req := httptest.NewRequest(method, "http://localhost:8080"+path, strings.NewReader(form.Encode()))
-		if form != nil {
-			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		}
-		if cookie != nil {
-			req.AddCookie(cookie)
-		}
-		req.Header.Set("Sec-Fetch-Site", "same-origin")
-		if crossSite {
-			req.Header.Set("Sec-Fetch-Site", "cross-site")
-		}
-		for _, header := range headers {
-			for key, values := range header {
-				req.Header[http.CanonicalHeaderKey(key)] = values
-			}
-		}
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, req)
-		return w
+	return handler
+}
+
+func rawWebRequest(handler http.Handler, method, path string, form url.Values, session, guest *http.Cookie, crossSite bool, headers ...http.Header) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, "http://localhost:8080"+path, strings.NewReader(form.Encode()))
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
+	if session != nil {
+		req.AddCookie(session)
+	}
+	if guest != nil {
+		req.AddCookie(guest)
+	}
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	if crossSite {
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+	}
+	for _, header := range headers {
+		for key, values := range header {
+			req.Header[http.CanonicalHeaderKey(key)] = values
+		}
+	}
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, req)
+	return recorder
+}
+
+func guestCSRFCookie(response *http.Response) *http.Cookie {
+	for _, cookie := range response.Cookies() {
+		if cookie.Name == "greddit_csrf" || cookie.Name == "__Host-greddit_csrf" {
+			return cookie
+		}
+	}
+	return nil
+}
+
+func csrfValue(t *testing.T, html string) string {
+	t.Helper()
+	_, tail, ok := strings.Cut(html, `name="_csrf" value="`)
+	value, _, closed := strings.Cut(tail, `"`)
+	if !ok || !closed || value == "" {
+		t.Error("response lacks a CSRF token")
+	}
+	return value
+}
+
+func withCSRF(form url.Values, token string) url.Values {
+	values := make(url.Values, len(form)+1)
+	for key, value := range form {
+		values[key] = value
+	}
+	values.Set("_csrf", token)
+	return values
 }
 
 func signInUser(t *testing.T, send browser, username string) *http.Cookie {
@@ -296,21 +343,32 @@ func displayedRecoveryCode(t *testing.T, response *httptest.ResponseRecorder) st
 func TestSecureSessionCookies(t *testing.T) {
 	pool := startDatabase(t)
 	signInUser(t, testBrowser(t, pool), "tls_user")
-	handler, err := app.NewHTTPHandler(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), true, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	handler := testHandler(t, pool, true)
 	server := httptest.NewTLSServer(handler)
 	defer server.Close()
 	client := server.Client()
-	client.Jar, err = cookiejar.New(nil)
+	jar, err := cookiejar.New(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	client.Jar = jar
 	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
 	assertCookie := func(path string, values url.Values, expired bool) {
 		t.Helper()
-		response, err := client.PostForm(server.URL+path, values)
+		page, err := client.Get(server.URL + "/login")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, readErr := io.ReadAll(page.Body)
+		_ = page.Body.Close()
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if guest := guestCSRFCookie(page); guest != nil && (!guest.Secure || !guest.HttpOnly ||
+			guest.Name != "__Host-greddit_csrf" || guest.Path != "/" || guest.Domain != "") {
+			t.Fatal("incorrect HTTPS guest CSRF cookie")
+		}
+		response, err := client.PostForm(server.URL+path, withCSRF(values, csrfValue(t, string(body))))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -329,11 +387,9 @@ func TestSecureSessionCookies(t *testing.T) {
 	assertCookie("/login", values, false)
 	assertCookie("/logout", nil, true)
 
-	request := httptest.NewRequest(http.MethodPost, "http://greddit/login", strings.NewReader(values.Encode()))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.Header.Set("X-Forwarded-Proto", "http")
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, request)
+	page := rawWebRequest(handler, http.MethodGet, "/login", nil, nil, nil, false)
+	response := rawWebRequest(handler, http.MethodPost, "/login", withCSRF(values, csrfValue(t, page.Body.String())),
+		nil, guestCSRFCookie(page.Result()), false, http.Header{"X-Forwarded-Proto": {"http"}})
 	expectResponse(t, response, http.StatusSeeOther, "/")
 	if !responseCookie(t, response).Secure {
 		t.Fatal("upstream request downgraded cookie")

@@ -3,6 +3,7 @@ package posts
 import (
 	"errors"
 	"net/http"
+
 	"strconv"
 
 	"github.com/labstack/echo/v5"
@@ -12,6 +13,7 @@ import (
 	"github.com/Chernobyc/greddit/internal/comments"
 	"github.com/Chernobyc/greddit/internal/communities"
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
+	"github.com/Chernobyc/greddit/internal/users"
 	"github.com/Chernobyc/greddit/internal/webhttp"
 	"github.com/Chernobyc/greddit/web/views/pages"
 )
@@ -32,13 +34,13 @@ func RegisterRoutes(e *echo.Echo, service *Service, communityService *communitie
 	e.GET("/u/:username", h.feed)
 	e.GET("/r/:slug", h.feed)
 	e.GET("/r/:slug/posts/new", h.newPost, auth.RequireUser)
-	e.POST("/r/:slug/posts", h.createPost, auth.RequireUser, writeLimit, formLimit)
+	e.POST("/r/:slug/posts", h.createPost, auth.RequireUser, writeLimit, formLimit, webhttp.Form("title", "body"))
 	e.GET("/posts/:id", h.showPost)
-	e.POST("/posts/:id/vote", h.vote, auth.RequireUser, interactionsLimit, middleware.BodyLimit(1024))
+	e.POST("/posts/:id/vote", h.vote, auth.RequireUser, interactionsLimit, middleware.BodyLimit(1024), webhttp.Form("value"))
 	e.GET("/posts/:id/edit", h.editPost, auth.RequireUser)
-	e.POST("/posts/:id/edit", h.updatePost, auth.RequireUser, writeLimit, formLimit)
+	e.POST("/posts/:id/edit", h.updatePost, auth.RequireUser, writeLimit, formLimit, webhttp.Form("title", "body"))
 	e.GET("/posts/:id/delete", h.confirmDelete, auth.RequireUser)
-	e.POST("/posts/:id/delete", h.deletePost, auth.RequireUser)
+	e.POST("/posts/:id/delete", h.deletePost, auth.RequireUser, middleware.BodyLimit(1024), webhttp.Form())
 }
 
 func (h *handler) feed(c *echo.Context) error {
@@ -54,7 +56,32 @@ func (h *handler) feed(c *echo.Context) error {
 		filter.SubscriptionsOnly = true
 		data.Heading, data.Path = "Subscription feed", "/subscriptions"
 	}
+	query, err := webhttp.QueryFields(c.Request().URL.RawQuery, "page", "sort")
+	if err != nil {
+		return echo.ErrBadRequest
+	}
+	switch query.Get("sort") {
+	case "", "new":
+		data.Sort = "new"
+	case "top":
+		data.Sort = "top"
+		filter.SortByScore = true
+	default:
+		return echo.ErrBadRequest
+	}
+	if query.Has("page") {
+		input := query.Get("page")
+		page, valid := webhttp.PositiveID(input, 32)
+		if !valid {
+			return echo.ErrBadRequest
+		}
+		filter.Page = page
+	}
+
 	if slug := c.Param("slug"); slug != "" {
+		if !communities.ValidSlug(slug) {
+			return echo.ErrNotFound
+		}
 		community, err := h.communities.Get(ctx, slug)
 		if err != nil {
 			return httpError(err)
@@ -74,6 +101,9 @@ func (h *handler) feed(c *echo.Context) error {
 	}
 
 	if username := c.Param("username"); username != "" {
+		if !users.ValidUsername(username) {
+			return echo.ErrNotFound
+		}
 		author, err := h.posts.GetAuthor(ctx, username)
 		if errors.Is(err, errAuthorDeleted) {
 			return webhttp.Render(c, http.StatusNotFound, pages.DeletedProfile(user.Username))
@@ -85,22 +115,6 @@ func (h *handler) feed(c *echo.Context) error {
 		data.Heading, data.Path = "u/"+author.Username, "/u/"+author.Username
 	}
 
-	switch c.QueryParam("sort") {
-	case "", "new":
-		data.Sort = "new"
-	case "top":
-		data.Sort = "top"
-		filter.SortByScore = true
-	default:
-		return echo.ErrBadRequest
-	}
-	if input := c.QueryParam("page"); input != "" {
-		var err error
-		filter.Page, err = strconv.ParseInt(input, 10, 32)
-		if err != nil || filter.Page < 1 {
-			return echo.ErrBadRequest
-		}
-	}
 	rows, hasNext, err := h.posts.List(ctx, filter)
 	if err != nil {
 		return err
@@ -117,7 +131,11 @@ func (h *handler) feed(c *echo.Context) error {
 }
 
 func (h *handler) newPost(c *echo.Context) error {
-	community, err := h.communities.Get(c.Request().Context(), c.Param("slug"))
+	slug := c.Param("slug")
+	if !communities.ValidSlug(slug) {
+		return echo.ErrNotFound
+	}
+	community, err := h.communities.Get(c.Request().Context(), slug)
 	if err != nil {
 		return httpError(err)
 	}
@@ -128,14 +146,16 @@ func (h *handler) newPost(c *echo.Context) error {
 
 func (h *handler) createPost(c *echo.Context) error {
 	ctx := c.Request().Context()
-	community, err := h.communities.Get(ctx, c.Param("slug"))
+	slug := c.Param("slug")
+	if !communities.ValidSlug(slug) {
+		return echo.ErrNotFound
+	}
+	community, err := h.communities.Get(ctx, slug)
 	if err != nil {
 		return httpError(err)
 	}
 	form := pages.PostForm{Community: community.Slug}
-	if err := readPostForm(c, &form); err != nil {
-		return err
-	}
+	readPostForm(c, &form)
 	user := auth.CurrentUser(c)
 	id, err := h.posts.Create(ctx, form.Community, user.ID, form.Title, form.Body)
 	if err != nil {
@@ -199,9 +219,7 @@ func (h *handler) updatePost(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := readPostForm(c, &form); err != nil {
-		return err
-	}
+	readPostForm(c, &form)
 	user := auth.CurrentUser(c)
 	if err := h.posts.Update(c.Request().Context(), form.ID, user.ID, form.Title, form.Body); err != nil {
 		return postFormError(c, user.Username, form, err)
@@ -240,13 +258,9 @@ func (h *handler) editablePost(c *echo.Context) (pages.PostForm, error) {
 	return pages.PostForm{ID: id, Community: row.CommunitySlug, Title: row.Post.Title, Body: row.Post.Body}, nil
 }
 
-func readPostForm(c *echo.Context, form *pages.PostForm) error {
-	r := c.Request()
-	if err := r.ParseForm(); err != nil {
-		return echo.ErrBadRequest
-	}
-	form.Title, form.Body = r.PostForm.Get("title"), r.PostForm.Get("body")
-	return nil
+func readPostForm(c *echo.Context, form *pages.PostForm) {
+	fields := c.Request().PostForm
+	form.Title, form.Body = fields.Get("title"), fields.Get("body")
 }
 
 func postFormError(c *echo.Context, username string, form pages.PostForm, err error) error {
@@ -262,8 +276,8 @@ func postFormError(c *echo.Context, username string, form pages.PostForm, err er
 }
 
 func postID(c *echo.Context) (int64, error) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil || id < 1 {
+	id, valid := webhttp.PositiveID(c.Param("id"), 64)
+	if !valid {
 		return 0, echo.ErrNotFound
 	}
 	return id, nil

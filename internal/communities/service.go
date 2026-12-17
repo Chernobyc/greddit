@@ -26,6 +26,11 @@ var (
 
 const maxDescriptionLength = 1000
 
+// ValidSlug reports whether slug has the format accepted at creation.
+func ValidSlug(slug string) bool {
+	return slugPattern.MatchString(slug)
+}
+
 // Service reads the community directory and creates communities in PostgreSQL.
 type Service struct {
 	queries *sqlc.Queries
@@ -52,7 +57,7 @@ func (s *Service) List(ctx context.Context) ([]sqlc.ListCommunitiesRow, error) {
 
 // Create validates the slug and description and reserves the slug for one community.
 func (s *Service) Create(ctx context.Context, slug, description string, creatorID int64) error {
-	if !slugPattern.MatchString(slug) {
+	if !ValidSlug(slug) {
 		return errSlugFormat
 	}
 	description = strings.TrimSpace(description)

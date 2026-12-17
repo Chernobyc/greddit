@@ -42,17 +42,17 @@ func NewHandler(service *Service, secureCookie bool, peers abuse.ProxyTrust) *Ha
 func (h *Handler) RegisterRoutes(e *echo.Echo) {
 	formLimit := middleware.BodyLimit(16 * 1024)
 	e.GET("/register", h.showRegistration)
-	e.POST("/register", h.register, h.registrationLimit, formLimit)
+	e.POST("/register", h.register, h.registrationLimit, formLimit, webhttp.Form("username", "password"))
 	e.GET("/login", h.showLogin)
-	e.POST("/login", h.login, formLimit)
-	e.POST("/logout", h.logout, RequireUser)
-	e.POST("/logout-all", h.logoutAll, RequireUser)
+	e.POST("/login", h.login, formLimit, h.credentialForm(h.loginLimits, "username", "password"))
+	e.POST("/logout", h.logout, RequireUser, formLimit, webhttp.Form())
+	e.POST("/logout-all", h.logoutAll, RequireUser, formLimit, webhttp.Form())
 	e.GET("/account", h.showAccount, RequireUser)
-	e.POST("/account/password", h.changePassword, RequireUser, formLimit)
-	e.POST("/account/username", h.rename, RequireUser, formLimit)
-	e.POST("/account/delete", h.deleteAccount, RequireUser, formLimit)
+	e.POST("/account/password", h.changePassword, RequireUser, formLimit, webhttp.Form("current_password", "new_password"))
+	e.POST("/account/username", h.rename, RequireUser, formLimit, webhttp.Form("current_password", "username"))
+	e.POST("/account/delete", h.deleteAccount, RequireUser, formLimit, webhttp.Form("current_password", "confirm"))
 	e.GET("/recover", h.showRecovery)
-	e.POST("/recover", h.recoverAccount, formLimit)
+	e.POST("/recover", h.recoverAccount, formLimit, h.credentialForm(h.recoveryLimits, "username", "code", "new_password"))
 }
 
 // LoadUser resolves the session cookie and makes the account available to CurrentUser.
@@ -94,9 +94,6 @@ func (h *Handler) showRegistration(c *echo.Context) error {
 
 func (h *Handler) register(c *echo.Context) error {
 	r := c.Request()
-	if err := r.ParseForm(); err != nil {
-		return formError(err)
-	}
 	form := pages.AuthForm{Username: r.PostForm.Get("username")}
 	release, err := h.passwordSlot(c)
 	if err != nil {
@@ -125,9 +122,8 @@ func (h *Handler) showLogin(c *echo.Context) error {
 
 func (h *Handler) login(c *echo.Context) error {
 	r := c.Request()
-	parseErr := r.ParseForm()
 	form := pages.AuthForm{Username: r.PostForm.Get("username")}
-	releaseAttempt, err := h.reserveCredentials(c, h.loginLimits, form.Username, parseErr)
+	releaseAttempt, err := reserveCredentialFailure(c, h.loginLimits, form.Username)
 	if err != nil {
 		return err
 	}
@@ -164,6 +160,14 @@ func (h *Handler) logout(c *echo.Context) error {
 	return c.Redirect(http.StatusSeeOther, "/")
 }
 
+// SessionBinding returns the token only after LoadUser has authenticated it.
+func SessionBinding(c *echo.Context) string {
+	if CurrentUser(c).ID == 0 {
+		return ""
+	}
+	return sessionToken(c)
+}
+
 func sessionToken(c *echo.Context) string {
 	cookie, err := c.Request().Cookie(sessionCookie)
 	if err != nil {
@@ -180,6 +184,7 @@ func (h *Handler) newSessionCookie(token string, maxAge int) *http.Cookie {
 }
 
 func (h *Handler) setSessionCookie(c *echo.Context, token string, expires time.Time) {
+	c.Response().Header().Set("Cache-Control", "no-store")
 	cookie := h.newSessionCookie(token, int(sessionTTL.Seconds())) //nolint:gosec // Secure follows the configured transport profile.
 	cookie.Expires = expires
 	c.SetCookie(cookie)

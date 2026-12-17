@@ -67,6 +67,7 @@ services:
     profiles: [app, demo]
     environment:
       <<: *postgres-client
+      CSRF_SIGNING_KEY: ${CSRF_SIGNING_KEY:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       HTTP_ADDR: ":8080"

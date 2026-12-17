@@ -17,12 +17,17 @@ import (
 	"github.com/Chernobyc/greddit/internal/database"
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
 	"github.com/Chernobyc/greddit/internal/posts"
+	"github.com/Chernobyc/greddit/internal/webhttp"
 	"github.com/Chernobyc/greddit/web/static"
 )
 
 // NewHTTPHandler builds the handler used by the server and integration tests.
-func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger, secureCookie bool, trustedProxies []string) (http.Handler, error) {
+func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger, secureCookie bool, trustedProxies []string, csrfKey string) (http.Handler, error) {
 	peers, err := abuse.ParseProxyTrust(trustedProxies)
+	if err != nil {
+		return nil, err
+	}
+	csrf, err := webhttp.NewCSRF(csrfKey, secureCookie)
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +48,7 @@ func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger, secureCookie bool, 
 		},
 	}))
 	e.Use(middleware.Recover(), requestDeadline(handlerTimeout), requestBodyLimit)
-	e.Use(accounts.LoadUser)
+	e.Use(accounts.LoadUser, csrf.Middleware(auth.SessionBinding))
 	accounts.RegisterRoutes(e)
 	communityService := communities.NewService(queries)
 	postService := posts.NewService(queries)

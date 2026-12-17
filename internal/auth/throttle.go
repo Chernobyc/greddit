@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/Chernobyc/greddit/internal/abuse"
 	"github.com/Chernobyc/greddit/internal/users"
+	"github.com/Chernobyc/greddit/internal/webhttp"
 )
 
 type credentialLimits struct {
@@ -24,15 +24,25 @@ func newCredentialLimits() credentialLimits {
 	}
 }
 
-// reserveCredentials charges the source even when the account budget is full.
-func (h *Handler) reserveCredentials(c *echo.Context, limits credentialLimits, username string, malformed error) (func(), error) {
-	_, wait := limits.source.Reserve(h.peers.SourceIP(c.Request()))
-	if wait > 0 {
-		return nil, abuse.TooManyRequests(c, max(wait, limits.account.Delay(username)))
+// credentialForm charges the source even when the form or account is rejected.
+func (h *Handler) credentialForm(limits credentialLimits, fields ...string) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			_, wait := limits.source.Reserve(h.peers.SourceIP(c.Request()))
+			err := webhttp.CheckForm(c, fields...)
+			if wait > 0 {
+				username := c.Request().PostForm.Get("username")
+				return abuse.TooManyRequests(c, max(wait, limits.account.Delay(username)))
+			}
+			if err != nil {
+				return err
+			}
+			return next(c)
+		}
 	}
-	if malformed != nil {
-		return nil, formError(malformed)
-	}
+}
+
+func reserveCredentialFailure(c *echo.Context, limits credentialLimits, username string) (func(), error) {
 	if !users.ValidUsername(username) {
 		return func() {}, nil
 	}
@@ -41,13 +51,6 @@ func (h *Handler) reserveCredentials(c *echo.Context, limits credentialLimits, u
 		return nil, abuse.TooManyRequests(c, wait)
 	}
 	return release, nil
-}
-
-func formError(err error) error {
-	if errors.Is(err, echo.ErrStatusRequestEntityTooLarge) {
-		return err
-	}
-	return echo.ErrBadRequest
 }
 
 func (h *Handler) registrationLimit(next echo.HandlerFunc) echo.HandlerFunc {
