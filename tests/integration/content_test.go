@@ -72,7 +72,7 @@ func TestCommunitiesAndPosts(t *testing.T) {
 
 	expectResponse(t, send(http.MethodPost, "/communities", url.Values{"slug": {"python"}}, reader, false), http.StatusSeeOther, "/r/python")
 	// Populate the pagination fixture without spending the author's request budget.
-	if _, err := pool.Exec(t.Context(), `
+	if _, err := pool.admin.Exec(t.Context(), `
 		INSERT INTO posts (community_id, author_id, title, body, created_at)
 		SELECT communities.id, users.id, 'Newer publication ' || lpad(i::text, 2, '0'),
 		       'Pagination fixture', now() + i * interval '1 millisecond'

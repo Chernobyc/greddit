@@ -1,13 +1,7 @@
-x-postgres-config: &postgres-config
-  POSTGRES_USER: &postgres-user ${POSTGRES_USER:-greddit}
-  POSTGRES_PASSWORD: &postgres-password ${POSTGRES_PASSWORD:-greddit_local}
-  POSTGRES_DB: &postgres-db ${POSTGRES_DB:-greddit}
-
-x-postgres-client: &postgres-client
-  PGUSER: *postgres-user
-  PGPASSWORD: *postgres-password
-  PGDATABASE: *postgres-db
-
+x-postgres-db: &postgres-db ${POSTGRES_DB:-greddit}
+x-app-db-password: &app-db-password ${APP_DB_PASSWORD:-}
+x-seed-db-password: &seed-db-password ${SEED_DB_PASSWORD:-}
+x-migrator-db-password: &migrator-db-password ${MIGRATOR_DB_PASSWORD:-}
 x-postgres-url: &postgres-url postgres://db:5432?sslmode=disable
 
 services:
@@ -25,11 +19,18 @@ services:
 
   db:
     image: postgres:17.9
-    environment: *postgres-config
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-greddit}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: *postgres-db
+      MIGRATOR_DB_PASSWORD: *migrator-db-password
+      APP_DB_PASSWORD: *app-db-password
+      SEED_DB_PASSWORD: *seed-db-password
     ports:
       - "127.0.0.1:${GREDDIT_DB_PORT:-15439}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/10-greddit-roles.sh:ro
     healthcheck:
       test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 2s
@@ -41,7 +42,9 @@ services:
     profiles: [app, demo]
     build: .
     environment:
-      <<: *postgres-client
+      PGUSER: greddit_migrator
+      PGPASSWORD: *migrator-db-password
+      PGDATABASE: *postgres-db
       GOOSE_DRIVER: postgres
       GOOSE_DBSTRING: *postgres-url
     command: ["goose", "-dir", "/app/migrations", "up"]
@@ -54,7 +57,11 @@ services:
     pull_policy: never
     profiles: [demo]
     environment:
-      <<: [*postgres-client, *postgres-config]
+      PGUSER: greddit_seed
+      PGPASSWORD: *seed-db-password
+      PGDATABASE: *postgres-db
+      POSTGRES_DB: *postgres-db
+      SEED_DB_PASSWORD: *seed-db-password
       DATABASE_URL: *postgres-url
     command: ["greddit-seed", "--local-demo"]
     depends_on:
@@ -66,7 +73,9 @@ services:
     pull_policy: never
     profiles: [app, demo]
     environment:
-      <<: *postgres-client
+      PGUSER: greddit_app
+      PGPASSWORD: *app-db-password
+      PGDATABASE: *postgres-db
       CSRF_SIGNING_KEY: ${CSRF_SIGNING_KEY:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
@@ -89,7 +98,7 @@ services:
   schema-docs:
     image: schemaspy/schemaspy:7.0.2
     profiles: [docs]
-    command: ["-t", "pgsql11", "-host", "db", "-port", "5432", "-db", *postgres-db, "-s", "public", "-u", *postgres-user, "-p", *postgres-password]
+    command: ["-t", "pgsql11", "-host", "db", "-port", "5432", "-db", *postgres-db, "-s", "greddit", "-u", "greddit_app", "-p", *app-db-password]
     volumes:
       - ./docs/schema:/output
 

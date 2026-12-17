@@ -32,6 +32,14 @@ type Community struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type DemoSeedCompletion struct {
+	Completed bool
+}
+
+type DemoSeedPopulation struct {
+	Populated pgtype.Bool
+}
+
 type Post struct {
 	ID          int64
 	CommunityID int64

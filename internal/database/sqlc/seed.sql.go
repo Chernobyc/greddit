@@ -38,6 +38,36 @@ func (q *Queries) CreateDemoComment(ctx context.Context, arg CreateDemoCommentPa
 	return id, err
 }
 
+const createDemoCommentVote = `-- name: CreateDemoCommentVote :exec
+INSERT INTO comment_votes (comment_id, user_id, value) VALUES ($1, $2, $3)
+`
+
+type CreateDemoCommentVoteParams struct {
+	CommentID int64
+	UserID    int64
+	Value     int16
+}
+
+func (q *Queries) CreateDemoCommentVote(ctx context.Context, arg CreateDemoCommentVoteParams) error {
+	_, err := q.db.Exec(ctx, createDemoCommentVote, arg.CommentID, arg.UserID, arg.Value)
+	return err
+}
+
+const createDemoCommunity = `-- name: CreateDemoCommunity :exec
+INSERT INTO communities (slug, description, creator_id) VALUES ($1, $2, $3)
+`
+
+type CreateDemoCommunityParams struct {
+	Slug        string
+	Description string
+	CreatorID   pgtype.Int8
+}
+
+func (q *Queries) CreateDemoCommunity(ctx context.Context, arg CreateDemoCommunityParams) error {
+	_, err := q.db.Exec(ctx, createDemoCommunity, arg.Slug, arg.Description, arg.CreatorID)
+	return err
+}
+
 const createDemoPost = `-- name: CreateDemoPost :one
 INSERT INTO posts (community_id, author_id, title, body, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $5)
@@ -65,11 +95,100 @@ func (q *Queries) CreateDemoPost(ctx context.Context, arg CreateDemoPostParams) 
 	return id, err
 }
 
+const createDemoPostVote = `-- name: CreateDemoPostVote :exec
+INSERT INTO post_votes (post_id, user_id, value) VALUES ($1, $2, $3)
+`
+
+type CreateDemoPostVoteParams struct {
+	PostID int64
+	UserID int64
+	Value  int16
+}
+
+func (q *Queries) CreateDemoPostVote(ctx context.Context, arg CreateDemoPostVoteParams) error {
+	_, err := q.db.Exec(ctx, createDemoPostVote, arg.PostID, arg.UserID, arg.Value)
+	return err
+}
+
+const createDemoSubscription = `-- name: CreateDemoSubscription :exec
+INSERT INTO subscriptions (user_id, community_id) VALUES ($1, $2)
+`
+
+type CreateDemoSubscriptionParams struct {
+	UserID      int64
+	CommunityID int64
+}
+
+func (q *Queries) CreateDemoSubscription(ctx context.Context, arg CreateDemoSubscriptionParams) error {
+	_, err := q.db.Exec(ctx, createDemoSubscription, arg.UserID, arg.CommunityID)
+	return err
+}
+
+const createDemoUser = `-- name: CreateDemoUser :one
+INSERT INTO users (username, password_hash, recovery_hash) VALUES ($1, $2, $3)
+RETURNING id
+`
+
+type CreateDemoUserParams struct {
+	Username     string
+	PasswordHash string
+	RecoveryHash []byte
+}
+
+func (q *Queries) CreateDemoUser(ctx context.Context, arg CreateDemoUserParams) (int64, error) {
+	row := q.db.QueryRow(ctx, createDemoUser, arg.Username, arg.PasswordHash, arg.RecoveryHash)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const demoDatabasePopulated = `-- name: DemoDatabasePopulated :one
+SELECT populated FROM demo_seed_population
+`
+
+func (q *Queries) DemoDatabasePopulated(ctx context.Context) (pgtype.Bool, error) {
+	row := q.db.QueryRow(ctx, demoDatabasePopulated)
+	var populated pgtype.Bool
+	err := row.Scan(&populated)
+	return populated, err
+}
+
+const demoSeedCompleted = `-- name: DemoSeedCompleted :one
+SELECT EXISTS (SELECT 1 FROM demo_seed_completion)
+`
+
+func (q *Queries) DemoSeedCompleted(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, demoSeedCompleted)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const getDemoCommunityID = `-- name: GetDemoCommunityID :one
+SELECT id FROM communities WHERE slug = $1
+`
+
+func (q *Queries) GetDemoCommunityID(ctx context.Context, slug string) (int64, error) {
+	row := q.db.QueryRow(ctx, getDemoCommunityID, slug)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockDemoSeed = `-- name: LockDemoSeed :exec
 SELECT pg_advisory_xact_lock(hashtext('greddit:demo-seed'))
 `
 
 func (q *Queries) LockDemoSeed(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockDemoSeed)
+	return err
+}
+
+const recordDemoSeedCompletion = `-- name: RecordDemoSeedCompletion :exec
+INSERT INTO demo_seed_completion DEFAULT VALUES
+`
+
+func (q *Queries) RecordDemoSeedCompletion(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, recordDemoSeedCompletion)
 	return err
 }

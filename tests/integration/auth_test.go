@@ -3,25 +3,15 @@
 package integration
 
 import (
-	"context"
-	"database/sql"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
-	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/pressly/goose/v3"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
 	"github.com/Chernobyc/greddit/internal/app"
 )
@@ -78,7 +68,7 @@ func TestAccountLifecycle(t *testing.T) {
 	login = send(http.MethodPost, "/login", credentials, nil, false)
 	expectResponse(t, login, http.StatusSeeOther, "/")
 	cookie = responseCookie(t, login)
-	if _, err := pool.Exec(t.Context(), "UPDATE sessions SET expires_at = now()"); err != nil {
+	if _, err := pool.admin.Exec(t.Context(), "UPDATE sessions SET expires_at = now()"); err != nil {
 		t.Fatal(err)
 	}
 	expectResponse(t, send(http.MethodPost, "/logout", nil, cookie, false), http.StatusSeeOther, "/login")
@@ -86,9 +76,9 @@ func TestAccountLifecycle(t *testing.T) {
 
 type browser func(method, path string, form url.Values, cookie *http.Cookie, crossSite bool, headers ...http.Header) *httptest.ResponseRecorder
 
-func testBrowser(t *testing.T, pool *pgxpool.Pool) browser {
+func testBrowser(t *testing.T, db *testDatabase) browser {
 	t.Helper()
-	handler := testHandler(t, pool, false)
+	handler := testHandler(t, db, false)
 	return func(method, path string, form url.Values, cookie *http.Cookie, crossSite bool, headers ...http.Header) *httptest.ResponseRecorder {
 		t.Helper()
 		var guestCookie *http.Cookie
@@ -101,9 +91,9 @@ func testBrowser(t *testing.T, pool *pgxpool.Pool) browser {
 	}
 }
 
-func testHandler(t *testing.T, pool *pgxpool.Pool, secure bool) http.Handler {
+func testHandler(t *testing.T, db *testDatabase, secure bool) http.Handler {
 	t.Helper()
-	handler, err := app.NewHTTPHandler(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), secure, nil, "")
+	handler, err := app.NewHTTPHandler(db.Pool, slog.New(slog.NewTextHandler(io.Discard, nil)), secure, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,40 +160,6 @@ func signInUser(t *testing.T, send browser, username string) *http.Cookie {
 	response := send(http.MethodPost, "/login", form, nil, false)
 	expectResponse(t, response, http.StatusSeeOther, "/")
 	return responseCookie(t, response)
-}
-
-func startDatabase(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
-	defer cancel()
-
-	container, err := postgres.Run(ctx, "postgres:17.9", postgres.BasicWaitStrategies())
-	testcontainers.CleanupContainer(t, container)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dsn, err := container.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, err := sql.Open("pgx", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	migrator, err := goose.NewProvider(goose.DialectPostgres, db, os.DirFS("../../migrations"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := migrator.Up(ctx); err != nil {
-		t.Fatal(err)
-	}
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	return pool
 }
 
 func expectResponse(t *testing.T, response *httptest.ResponseRecorder, status int, location string) {
@@ -400,39 +356,16 @@ func TestSessionIdleDeadline(t *testing.T) {
 	pool := startDatabase(t)
 	send := testBrowser(t, pool)
 	cookie := signInUser(t, send, "idle_user")
-	if _, err := pool.Exec(t.Context(), "UPDATE sessions SET last_active_at = now() - interval '24 hours'"); err != nil {
+	if _, err := pool.admin.Exec(t.Context(), "UPDATE sessions SET last_active_at = now() - interval '24 hours'"); err != nil {
 		t.Fatal(err)
 	}
 	expectResponse(t, send(http.MethodGet, "/account", nil, cookie, false), http.StatusOK, "")
 	var refreshed bool
-	if err := pool.QueryRow(t.Context(), "SELECT last_active_at > now() - interval '1 minute' FROM sessions").Scan(&refreshed); err != nil || !refreshed {
+	if err := pool.admin.QueryRow(t.Context(), "SELECT last_active_at > now() - interval '1 minute' FROM sessions").Scan(&refreshed); err != nil || !refreshed {
 		t.Fatalf("idle deadline did not refresh: %v", err)
 	}
-	if _, err := pool.Exec(t.Context(), "UPDATE sessions SET last_active_at = now() - interval '25 hours'"); err != nil {
+	if _, err := pool.admin.Exec(t.Context(), "UPDATE sessions SET last_active_at = now() - interval '25 hours'"); err != nil {
 		t.Fatal(err)
 	}
 	expectResponse(t, send(http.MethodGet, "/account", nil, cookie, false), http.StatusSeeOther, "/login")
-}
-
-func TestDemoSeedSignIn(t *testing.T) {
-	pool := startDatabase(t)
-	cfg := pool.Config()
-	for range 2 {
-		command := exec.CommandContext(t.Context(), "go", "run", "./cmd/seed", "--local-demo")
-		command.Dir = "../.."
-		command.Env = append(os.Environ(),
-			"DATABASE_URL="+cfg.ConnString(),
-			"POSTGRES_USER="+cfg.ConnConfig.User,
-			"POSTGRES_PASSWORD="+cfg.ConnConfig.Password,
-			"POSTGRES_DB="+cfg.ConnConfig.Database,
-		)
-		if output, err := command.CombinedOutput(); err != nil {
-			t.Fatalf("seed command failed: %v\n%s", err, output)
-		}
-	}
-	send := testBrowser(t, pool)
-	login := send(http.MethodPost, "/login",
-		url.Values{"username": {"demo_alice"}, "password": {"greddit-demo-local"}}, nil, false)
-	expectResponse(t, login, http.StatusSeeOther, "/")
-	expectResponse(t, send(http.MethodGet, "/account", nil, responseCookie(t, login), false), http.StatusOK, "")
 }

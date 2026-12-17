@@ -21,9 +21,9 @@ tasks:
 
   migrate:
     requires:
-      vars: [DATABASE_URL]
+      vars: [DATABASE_URL, MIGRATOR_DB_PASSWORD]
     cmds:
-      - goose -dir migrations postgres "$DATABASE_URL" up
+      - PGUSER=greddit_migrator PGPASSWORD="$MIGRATOR_DB_PASSWORD" PGDATABASE="${POSTGRES_DB:-greddit}" goose -dir migrations postgres "$DATABASE_URL" up
 
   generate:
     cmds:
@@ -69,17 +69,17 @@ tasks:
 
   dev:
     cmds:
-      - air -c .air.toml
+      - PGUSER=greddit_app PGPASSWORD="$APP_DB_PASSWORD" PGDATABASE="${POSTGRES_DB:-greddit}" air -c .air.toml
 
   seed:
     requires:
-      vars: [DATABASE_URL]
+      vars: [DATABASE_URL, SEED_DB_PASSWORD]
     cmds:
-      - go run ./cmd/seed --local-demo
+      - PGUSER=greddit_seed PGPASSWORD="$SEED_DB_PASSWORD" PGDATABASE="${POSTGRES_DB:-greddit}" go run ./cmd/seed --local-demo
 
   run:
     cmds:
-      - go run ./cmd/server
+      - PGUSER=greddit_app PGPASSWORD="$APP_DB_PASSWORD" PGDATABASE="${POSTGRES_DB:-greddit}" go run ./cmd/server
 
   test:
     cmds:

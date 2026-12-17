@@ -67,11 +67,11 @@ func seedExpansion(ctx context.Context, queries *sqlc.Queries, now time.Time) er
 	communityIDs := make(map[string]int64, len(demoCommunities)+len(expansionCommunities))
 	for _, batch := range [][]demoCommunitySpec{demoCommunities, expansionCommunities} {
 		for _, data := range batch {
-			community, err := queries.GetCommunity(ctx, data.slug)
+			id, err := queries.GetDemoCommunityID(ctx, data.slug)
 			if err != nil {
 				return fmt.Errorf("load community %s: %w", data.slug, err)
 			}
-			communityIDs[data.slug] = community.ID
+			communityIDs[data.slug] = id
 		}
 	}
 
@@ -103,7 +103,7 @@ func seedExpansion(ctx context.Context, queries *sqlc.Queries, now time.Time) er
 		{leo, photoCommunity}, {leo, webCommunity},
 	}
 	for _, membership := range memberships {
-		if err := queries.Subscribe(ctx, sqlc.SubscribeParams{
+		if err := queries.CreateDemoSubscription(ctx, sqlc.CreateDemoSubscriptionParams{
 			UserID: userIDs[membership.username], CommunityID: communityIDs[membership.community],
 		}); err != nil {
 			return fmt.Errorf("add a demo subscription: %w", err)
@@ -122,7 +122,7 @@ func seedTopicVotes(ctx context.Context, queries *sqlc.Queries, postID int64, to
 		if voter == topic.author {
 			continue
 		}
-		if err := queries.SetPostVote(ctx, sqlc.SetPostVoteParams{PostID: postID, UserID: userIDs[voter], Value: value}); err != nil {
+		if err := queries.CreateDemoPostVote(ctx, sqlc.CreateDemoPostVoteParams{PostID: postID, UserID: userIDs[voter], Value: value}); err != nil {
 			return err
 		}
 		remaining--
@@ -148,7 +148,7 @@ func seedTopicDiscussion(ctx context.Context, queries *sqlc.Queries, postID int6
 		if err != nil {
 			return err
 		}
-		if err := queries.SetCommentVote(ctx, sqlc.SetCommentVoteParams{
+		if err := queries.CreateDemoCommentVote(ctx, sqlc.CreateDemoCommentVoteParams{
 			CommentID: root, UserID: userIDs[topic.author], Value: 1,
 		}); err != nil {
 			return err
@@ -165,7 +165,7 @@ func seedTopicDiscussion(ctx context.Context, queries *sqlc.Queries, postID int6
 		if err != nil {
 			return err
 		}
-		if err := queries.SetCommentVote(ctx, sqlc.SetCommentVoteParams{
+		if err := queries.CreateDemoCommentVote(ctx, sqlc.CreateDemoCommentVoteParams{
 			CommentID: reply, UserID: userIDs[accounts[reader]], Value: 1,
 		}); err != nil {
 			return err
