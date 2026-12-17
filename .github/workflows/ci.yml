@@ -34,11 +34,11 @@ jobs:
       - if: matrix.check == 'test'
         run: docker run --rm greddit-tools task test build
       - if: matrix.check == 'integration'
-        env:
-          TESTCONTAINERS_HOST_OVERRIDE: host.docker.internal
         run: |
-          docker run --rm --add-host host.docker.internal:host-gateway \
-            -e TESTCONTAINERS_HOST_OVERRIDE \
+          # The demo seeder requires a local database address. Share the Linux
+          # runner network so it can reach Testcontainers ports via localhost.
+          docker run --rm --network host \
+            -e TESTCONTAINERS_HOST_OVERRIDE=localhost \
             -v /var/run/docker.sock:/var/run/docker.sock \
             greddit-tools task test:integration
 
