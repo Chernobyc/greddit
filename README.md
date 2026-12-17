@@ -45,8 +45,8 @@ Open <http://localhost:18765> and sign in with either demo account.
 
 | Username | Password |
 | --- | --- |
-| `demo_alice` | `greddit-demo` |
-| `demo_bob` | `greddit-demo` |
+| `demo_alice` | `greddit-demo-local` |
+| `demo_bob` | `greddit-demo-local` |
 
 Open `/r/demo_golang` as a guest to read the Go discussion. Sign in as Bob and open `/subscriptions` to find the same post, then change a vote or reply. Open Alice's username to see her profile. The demo includes six communities and enough posts to fill two pages of the global feed. Compare the newest and top-rated posts, then open Bob’s subscriptions to see his communities.
 
@@ -144,3 +144,5 @@ Feed pages accept `page` and `sort` query parameters. `sort=new` orders by publi
 - Run `task docs` and open <http://127.0.0.1:6060/github.com/Chernobyc/greddit/internal/auth> to browse the local Go package documentation. Use `go doc -all ./internal/auth` for a terminal view.
 - Run `task docs:schema` after migrating the local Compose database. Open `docs/schema/index.html` for the PostgreSQL reference and ER diagram. Git ignores the generated report.
 
+Existing demo databases with bcrypt credentials need to be recreated for
+the Argon2id demo accounts. Back up any data you want to keep first.

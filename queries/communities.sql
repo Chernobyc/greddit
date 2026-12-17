@@ -6,9 +6,9 @@ ON CONFLICT (slug) DO NOTHING;
 SELECT slug, description FROM communities ORDER BY slug;
 
 -- name: GetCommunity :one
-SELECT communities.id, communities.slug, communities.description, users.username AS creator
+SELECT communities.id, communities.slug, communities.description, COALESCE(users.username, '')::text AS creator
 FROM communities
-JOIN users ON users.id = communities.creator_id
+LEFT JOIN users ON users.id = communities.creator_id
 WHERE communities.slug = $1;
 
 -- name: IsSubscribed :one

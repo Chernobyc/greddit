@@ -75,6 +75,9 @@ func (h *handler) feed(c *echo.Context) error {
 
 	if username := c.Param("username"); username != "" {
 		author, err := h.posts.GetAuthor(ctx, username)
+		if errors.Is(err, errAuthorDeleted) {
+			return webhttp.Render(c, http.StatusNotFound, pages.DeletedProfile(user.Username))
+		}
 		if err != nil {
 			return httpError(err)
 		}
@@ -172,14 +175,14 @@ func (h *handler) showPost(c *echo.Context) error {
 			ID: row.Post.ID, Title: row.Post.Title, Community: row.CommunitySlug, Author: row.Author,
 			PublishedAt: row.Post.CreatedAt.Time, Score: vote.Score, ViewerVote: vote.ViewerVote,
 		},
-		Body: row.Post.Body, CanEdit: row.Post.AuthorID == user.ID && user.Username != "", Threads: discussion,
+		Body: row.Post.Body, CanEdit: row.Post.AuthorID.Int64 == user.ID && user.Username != "", Threads: discussion,
 	}))
 }
 
 func commentView(row sqlc.ListCommentsRow, viewerID int64) pages.CommentView {
 	return pages.CommentView{
 		ID: row.ID, Author: row.Author, Body: row.Body, PublishedAt: row.CreatedAt.Time,
-		Score: row.Score, ViewerVote: row.ViewerVote, CanEdit: viewerID != 0 && viewerID == row.AuthorID,
+		Score: row.Score, ViewerVote: row.ViewerVote, CanEdit: viewerID != 0 && viewerID == row.AuthorID.Int64,
 	}
 }
 

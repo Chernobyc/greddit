@@ -81,6 +81,9 @@ func run(ctx context.Context) (bool, error) {
 	if err := queries.LockDemoSeed(ctx); err != nil {
 		return false, err
 	}
+	if err := queries.LockUsernames(ctx); err != nil {
+		return false, err
+	}
 	baseExists, err := demoBatchExists(ctx, queries, demoAccounts, demoCommunities)
 	if err != nil {
 		return false, err

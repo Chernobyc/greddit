@@ -7,6 +7,8 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createCommunity = `-- name: CreateCommunity :execrows
@@ -17,7 +19,7 @@ ON CONFLICT (slug) DO NOTHING
 type CreateCommunityParams struct {
 	Slug        string
 	Description string
-	CreatorID   int64
+	CreatorID   pgtype.Int8
 }
 
 func (q *Queries) CreateCommunity(ctx context.Context, arg CreateCommunityParams) (int64, error) {
@@ -29,9 +31,9 @@ func (q *Queries) CreateCommunity(ctx context.Context, arg CreateCommunityParams
 }
 
 const getCommunity = `-- name: GetCommunity :one
-SELECT communities.id, communities.slug, communities.description, users.username AS creator
+SELECT communities.id, communities.slug, communities.description, COALESCE(users.username, '')::text AS creator
 FROM communities
-JOIN users ON users.id = communities.creator_id
+LEFT JOIN users ON users.id = communities.creator_id
 WHERE communities.slug = $1
 `
 

@@ -21,9 +21,9 @@ RETURNING id;
 
 -- name: ListComments :many
 SELECT comments.id, comments.author_id, comments.parent_id, comments.body, comments.created_at,
-       users.username AS author, votes.score, votes.viewer_vote
+       COALESCE(users.username, '')::text AS author, votes.score, votes.viewer_vote
 FROM comments
-JOIN users ON users.id = comments.author_id
+LEFT JOIN users ON users.id = comments.author_id
 CROSS JOIN LATERAL (
     SELECT COALESCE(SUM(comment_votes.value), 0)::bigint AS score,
            COALESCE(MAX(comment_votes.value) FILTER (WHERE comment_votes.user_id = sqlc.arg(viewer_id)), 0)::smallint AS viewer_vote
@@ -34,7 +34,7 @@ WHERE comments.post_id = sqlc.arg(post_id)
 ORDER BY comments.created_at, comments.id;
 
 -- name: GetComment :one
-SELECT post_id, author_id, body FROM comments WHERE id = $1;
+SELECT post_id, COALESCE(author_id, 0)::bigint AS author_id, body FROM comments WHERE id = $1;
 
 -- name: UpdateComment :one
 UPDATE comments SET body = $3, updated_at = now()

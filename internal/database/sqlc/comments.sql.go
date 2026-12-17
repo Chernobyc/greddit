@@ -33,7 +33,7 @@ RETURNING id
 `
 
 type CreateCommentParams struct {
-	AuthorID int64
+	AuthorID pgtype.Int8
 	ParentID pgtype.Int8
 	Body     string
 	PostID   int64
@@ -60,7 +60,7 @@ RETURNING post_id
 
 type DeleteCommentParams struct {
 	ID       int64
-	AuthorID int64
+	AuthorID pgtype.Int8
 }
 
 func (q *Queries) DeleteComment(ctx context.Context, arg DeleteCommentParams) (int64, error) {
@@ -71,7 +71,7 @@ func (q *Queries) DeleteComment(ctx context.Context, arg DeleteCommentParams) (i
 }
 
 const getComment = `-- name: GetComment :one
-SELECT post_id, author_id, body FROM comments WHERE id = $1
+SELECT post_id, COALESCE(author_id, 0)::bigint AS author_id, body FROM comments WHERE id = $1
 `
 
 type GetCommentRow struct {
@@ -89,9 +89,9 @@ func (q *Queries) GetComment(ctx context.Context, id int64) (GetCommentRow, erro
 
 const listComments = `-- name: ListComments :many
 SELECT comments.id, comments.author_id, comments.parent_id, comments.body, comments.created_at,
-       users.username AS author, votes.score, votes.viewer_vote
+       COALESCE(users.username, '')::text AS author, votes.score, votes.viewer_vote
 FROM comments
-JOIN users ON users.id = comments.author_id
+LEFT JOIN users ON users.id = comments.author_id
 CROSS JOIN LATERAL (
     SELECT COALESCE(SUM(comment_votes.value), 0)::bigint AS score,
            COALESCE(MAX(comment_votes.value) FILTER (WHERE comment_votes.user_id = $1), 0)::smallint AS viewer_vote
@@ -109,7 +109,7 @@ type ListCommentsParams struct {
 
 type ListCommentsRow struct {
 	ID         int64
-	AuthorID   int64
+	AuthorID   pgtype.Int8
 	ParentID   pgtype.Int8
 	Body       string
 	CreatedAt  pgtype.Timestamptz
@@ -155,7 +155,7 @@ RETURNING post_id
 
 type UpdateCommentParams struct {
 	ID       int64
-	AuthorID int64
+	AuthorID pgtype.Int8
 	Body     string
 }
 

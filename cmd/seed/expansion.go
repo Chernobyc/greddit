@@ -79,7 +79,7 @@ func seedExpansion(ctx context.Context, queries *sqlc.Queries, now time.Time) er
 	for index, topic := range expansionTopics {
 		postedAt := now.Add(-time.Duration(index+1) * 7 * time.Hour)
 		postID, err := queries.CreateDemoPost(ctx, sqlc.CreateDemoPostParams{
-			CommunityID: communityIDs[topic.community], AuthorID: userIDs[topic.author],
+			CommunityID: communityIDs[topic.community], AuthorID: pgtype.Int8{Int64: userIDs[topic.author], Valid: true},
 			Title: topic.title, Body: topic.body, CreatedAt: pgtype.Timestamptz{Time: postedAt, Valid: true},
 		})
 		if err != nil {
@@ -142,7 +142,7 @@ func seedTopicDiscussion(ctx context.Context, queries *sqlc.Queries, postID int6
 
 		commentedAt := postedAt.Add(time.Duration(position+1) * time.Hour)
 		root, err := queries.CreateDemoComment(ctx, sqlc.CreateDemoCommentParams{
-			PostID: postID, AuthorID: userIDs[accounts[reader]], Body: thread.comment,
+			PostID: postID, AuthorID: pgtype.Int8{Int64: userIDs[accounts[reader]], Valid: true}, Body: thread.comment,
 			CreatedAt: pgtype.Timestamptz{Time: commentedAt, Valid: true},
 		})
 		if err != nil {
@@ -158,7 +158,7 @@ func seedTopicDiscussion(ctx context.Context, queries *sqlc.Queries, postID int6
 		}
 
 		reply, err := queries.CreateDemoComment(ctx, sqlc.CreateDemoCommentParams{
-			PostID: postID, AuthorID: userIDs[topic.author], Body: thread.reply,
+			PostID: postID, AuthorID: pgtype.Int8{Int64: userIDs[topic.author], Valid: true}, Body: thread.reply,
 			ParentID:  pgtype.Int8{Int64: root, Valid: true},
 			CreatedAt: pgtype.Timestamptz{Time: commentedAt.Add(45 * time.Minute), Valid: true},
 		})

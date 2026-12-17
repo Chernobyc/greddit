@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
 )
@@ -60,7 +61,7 @@ func (s *Service) Create(ctx context.Context, slug, description string, creatorI
 		return errDescriptionLength
 	}
 	rows, err := s.queries.CreateCommunity(ctx, sqlc.CreateCommunityParams{
-		Slug: slug, Description: description, CreatorID: creatorID,
+		Slug: slug, Description: description, CreatorID: pgtype.Int8{Int64: creatorID, Valid: true},
 	})
 	if err != nil {
 		return err

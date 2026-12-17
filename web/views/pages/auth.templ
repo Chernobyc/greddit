@@ -16,6 +16,7 @@ templ Register(form AuthForm) {
 templ Login(form AuthForm) {
 	@authPage("Sign in", "/login", "Sign in", "current-password", form) {
 		<a href="/register">Sign up</a>
+		<a href="/recover">Forgot password?</a>
 	}
 }
 
@@ -47,5 +48,88 @@ templ authPage(title, action, submit, passwordAutocomplete string, form AuthForm
 				{ children... }
 			</div>
 		</div>
+	}
+}
+
+templ RecoveryCode(code string) {
+	@layout("Save recovery code · Greddit", "", "") {
+		<div class="panel auth-panel">
+			<h1 class="page-title mb-4">Save your recovery code</h1>
+			<p>Save this single-use code in a safe place. You can use it with your username if you forget your password.</p>
+			<p><code id="recovery-code" class="text-break">{ code }</code></p>
+			<a href="/login">Continue to sign in</a>
+		</div>
+	}
+}
+
+templ RecoverAccount(message string) {
+	@layout("Recover account · Greddit", "", "") {
+		<div class="panel auth-panel">
+			<h1 class="page-title mb-4">Recover account</h1>
+			if message != "" {
+				<p class="text-danger" role="alert">{ message }</p>
+			}
+			<form class="d-grid gap-3" method="post" action="/recover">
+				<label>Username<input class="form-control" name="username" autocomplete="username" required/></label>
+				<label>Recovery code<input class="form-control" type="password" name="code" autocomplete="off" required/></label>
+				@newPassword()
+				<button class="btn btn-dark" type="submit">Reset password</button>
+			</form>
+		</div>
+	}
+}
+
+templ AccountSettings(username, message string) {
+	@layout("Account settings · Greddit", username, "") {
+		<h1 class="page-title mb-4">Account settings</h1>
+		if message != "" {
+			<p class="text-danger" role="alert">{ message }</p>
+		}
+		<section class="panel mb-3">
+			<h2 class="h5">Change password</h2>
+			<form method="post" action="/account/password" class="d-grid gap-3">
+				@currentPassword()
+				@newPassword()
+				<button class="btn btn-dark" type="submit">Change password</button>
+			</form>
+		</section>
+		<section class="panel mb-3">
+			<h2 class="h5">Change username</h2>
+			<p>Your previous username will be retired.</p>
+			<form method="post" action="/account/username" class="d-grid gap-3">
+				<label>New username<input class="form-control" name="username" autocomplete="username" required/></label>
+				@currentPassword()
+				<button class="btn btn-dark" type="submit">Change username</button>
+			</form>
+		</section>
+		<section class="panel mb-3">
+			<h2 class="h5">Sessions</h2>
+			<form method="post" action="/logout-all">
+				<button type="submit" class="btn btn-outline-dark">Sign out on all devices</button>
+			</form>
+		</section>
+		<section class="panel">
+			<h2 class="h5">Delete account</h2>
+			<p>Account deletion is permanent. Your posts and comments will remain public under “Deleted user”. Remove any posts or comments you want to take down before deleting your account.</p>
+			<form method="post" action="/account/delete" class="d-grid gap-3">
+				@currentPassword()
+				<label><input type="checkbox" name="confirm" value="yes" required/> I want to permanently delete my account.</label>
+				<button class="btn btn-danger" type="submit">Delete account</button>
+			</form>
+		</section>
+	}
+}
+
+templ currentPassword() {
+	<label>Current password<input class="form-control" type="password" name="current_password" autocomplete="current-password" required/></label>
+}
+
+templ newPassword() {
+	<label>New password<input class="form-control" type="password" name="new_password" autocomplete="new-password" required/></label>
+}
+
+templ DeletedProfile(username string) {
+	@layout("Account deleted · Greddit", username, "") {
+		<h1 class="page-title">Account deleted</h1>
 	}
 }

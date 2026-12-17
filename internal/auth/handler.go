@@ -3,6 +3,7 @@ package auth
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
@@ -34,6 +35,13 @@ func (h *Handler) RegisterRoutes(e *echo.Echo) {
 	e.GET("/login", h.showLogin)
 	e.POST("/login", h.login, formLimit)
 	e.POST("/logout", h.logout, RequireUser)
+	e.POST("/logout-all", h.logoutAll, RequireUser)
+	e.GET("/account", h.showAccount, RequireUser)
+	e.POST("/account/password", h.changePassword, RequireUser, formLimit)
+	e.POST("/account/username", h.rename, RequireUser, formLimit)
+	e.POST("/account/delete", h.deleteAccount, RequireUser, formLimit)
+	e.GET("/recover", h.showRecovery)
+	e.POST("/recover", h.recoverAccount, formLimit)
 }
 
 // LoadUser resolves the session cookie and makes the account available to CurrentUser.
@@ -79,16 +87,16 @@ func (h *Handler) register(c *echo.Context) error {
 		return echo.ErrBadRequest
 	}
 	form := pages.AuthForm{Username: r.PostForm.Get("username")}
-	err := h.service.Register(r.Context(), form.Username, r.PostForm.Get("password"))
+	code, err := h.service.Register(r.Context(), form.Username, r.PostForm.Get("password"))
 	switch {
 	case err == nil:
-		return c.Redirect(http.StatusSeeOther, "/login")
+		return showRecoveryCode(c, code)
 	case errors.Is(err, errUsernameFormat):
 		form.UsernameError = "Use 3 to 32 lowercase letters (a–z), digits, or underscores."
 	case errors.Is(err, errUsernameTaken):
 		form.UsernameError = "This username is already taken."
 	case errors.Is(err, errPasswordLength):
-		form.PasswordError = "The password must contain at least 8 characters and fit within 72 bytes."
+		form.PasswordError = "Use 15 to 128 characters."
 	default:
 		return echo.NewHTTPError(http.StatusInternalServerError, "Could not create the account")
 	}
@@ -114,9 +122,7 @@ func (h *Handler) login(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Could not sign in")
 	}
 
-	cookie := newSessionCookie(token, int(sessionTTL.Seconds())) //nolint:gosec // The local demo uses HTTP.
-	cookie.Expires = expires
-	c.SetCookie(cookie)
+	h.setSessionCookie(c, token, expires)
 	return c.Redirect(http.StatusSeeOther, "/")
 }
 
@@ -124,7 +130,7 @@ func (h *Handler) logout(c *echo.Context) error {
 	if err := h.service.Logout(c.Request().Context(), sessionToken(c)); err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Could not sign out")
 	}
-	c.SetCookie(newSessionCookie("", -1))
+	c.SetCookie(h.newSessionCookie("", -1))
 	return c.Redirect(http.StatusSeeOther, "/")
 }
 
@@ -136,9 +142,15 @@ func sessionToken(c *echo.Context) string {
 	return cookie.Value
 }
 
-func newSessionCookie(token string, maxAge int) *http.Cookie {
+func (h *Handler) newSessionCookie(token string, maxAge int) *http.Cookie {
 	return &http.Cookie{ //nolint:gosec // The local demo uses HTTP.
 		Name: sessionCookie, Value: token, Path: "/",
 		MaxAge: maxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	}
+}
+
+func (h *Handler) setSessionCookie(c *echo.Context, token string, expires time.Time) {
+	cookie := h.newSessionCookie(token, int(sessionTTL.Seconds())) //nolint:gosec // The local demo uses HTTP.
+	cookie.Expires = expires
+	c.SetCookie(cookie)
 }

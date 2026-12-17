@@ -6,19 +6,19 @@ WHERE communities.slug = sqlc.arg(community_slug)
 RETURNING id;
 
 -- name: GetPost :one
-SELECT sqlc.embed(posts), communities.slug AS community_slug, users.username AS author
+SELECT sqlc.embed(posts), communities.slug AS community_slug, COALESCE(users.username, '')::text AS author
 FROM posts
 JOIN communities ON communities.id = posts.community_id
-JOIN users ON users.id = posts.author_id
+LEFT JOIN users ON users.id = posts.author_id
 WHERE posts.id = $1;
 
 -- name: ListPosts :many
 SELECT posts.id, posts.title, posts.created_at, communities.slug AS community_slug,
-       users.username AS author, votes.score, votes.viewer_vote,
+       COALESCE(users.username, '')::text AS author, votes.score, votes.viewer_vote,
        (SELECT count(*) FROM comments WHERE comments.post_id = posts.id) AS comment_count
 FROM posts
 JOIN communities ON communities.id = posts.community_id
-JOIN users ON users.id = posts.author_id
+LEFT JOIN users ON users.id = posts.author_id
 CROSS JOIN LATERAL (
     SELECT COALESCE(SUM(post_votes.value), 0)::bigint AS score,
            COALESCE(MAX(post_votes.value) FILTER (WHERE post_votes.user_id = sqlc.arg(viewer_id)), 0)::smallint AS viewer_vote

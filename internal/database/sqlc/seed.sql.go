@@ -19,7 +19,7 @@ RETURNING id
 
 type CreateDemoCommentParams struct {
 	PostID    int64
-	AuthorID  int64
+	AuthorID  pgtype.Int8
 	ParentID  pgtype.Int8
 	Body      string
 	CreatedAt pgtype.Timestamptz
@@ -46,7 +46,7 @@ RETURNING id
 
 type CreateDemoPostParams struct {
 	CommunityID int64
-	AuthorID    int64
+	AuthorID    pgtype.Int8
 	Title       string
 	Body        string
 	CreatedAt   pgtype.Timestamptz

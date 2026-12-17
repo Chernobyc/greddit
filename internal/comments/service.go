@@ -72,7 +72,7 @@ func (s *Service) Create(ctx context.Context, postID, parentID, authorID int64, 
 	}
 	id, err := s.queries.CreateComment(ctx, sqlc.CreateCommentParams{
 		PostID: postID, ParentID: pgtype.Int8{Int64: parentID, Valid: parentID != 0},
-		AuthorID: authorID, Body: body,
+		AuthorID: pgtype.Int8{Int64: authorID, Valid: true}, Body: body,
 	})
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return id, err
@@ -107,13 +107,13 @@ func (s *Service) Update(ctx context.Context, id, authorID int64, body string) (
 	if !validBody(body) {
 		return 0, errBody
 	}
-	postID, err := s.queries.UpdateComment(ctx, sqlc.UpdateCommentParams{ID: id, AuthorID: authorID, Body: body})
+	postID, err := s.queries.UpdateComment(ctx, sqlc.UpdateCommentParams{ID: id, AuthorID: pgtype.Int8{Int64: authorID, Valid: true}, Body: body})
 	return postID, s.mutationError(ctx, id, authorID, err)
 }
 
 // Delete removes the author's comment and returns the post ID. Replies become top-level comments.
 func (s *Service) Delete(ctx context.Context, id, authorID int64) (int64, error) {
-	postID, err := s.queries.DeleteComment(ctx, sqlc.DeleteCommentParams{ID: id, AuthorID: authorID})
+	postID, err := s.queries.DeleteComment(ctx, sqlc.DeleteCommentParams{ID: id, AuthorID: pgtype.Int8{Int64: authorID, Valid: true}})
 	return postID, s.mutationError(ctx, id, authorID, err)
 }
 

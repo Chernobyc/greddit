@@ -28,6 +28,7 @@ templ layout(title, username, activeSection string) {
 								<span class="account-avatar" aria-hidden="true">u/</span>
 								<span>u/{ username }</span>
 							</a>
+							<a class="btn btn-outline-dark btn-sm" href="/account">Settings</a>
 							<form method="post" action="/logout">
 								<button type="submit" class="btn btn-outline-dark btn-sm">Sign out</button>
 							</form>
@@ -73,5 +74,9 @@ templ sectionLink(path, icon, label string, active bool) {
 }
 
 templ authorLink(username string) {
-	<a class="author-link" href={ templ.URL("/u/" + username) }>u/{ username }</a>
+	if username == "" {
+		<span class="author-link">Deleted user</span>
+	} else {
+		<a class="author-link" href={ templ.URL("/u/" + username) }>u/{ username }</a>
+	}
 }

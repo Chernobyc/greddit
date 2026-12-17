@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ func TestAccountLifecycle(t *testing.T) {
 	credentials := url.Values{"username": {"alice"}, "password": {"test password phrase"}}
 	expectResponse(t, send(http.MethodGet, "/register", nil, nil, false), http.StatusOK, "")
 	expectResponse(t, send(http.MethodGet, "/login", nil, nil, false), http.StatusOK, "")
-	expectResponse(t, send(http.MethodPost, "/register", credentials, nil, false), http.StatusSeeOther, "/login")
+	expectResponse(t, send(http.MethodPost, "/register", credentials, nil, false), http.StatusOK, "")
 	expectResponse(t, send(http.MethodPost, "/register", credentials, nil, false), http.StatusUnprocessableEntity, "")
 
 	longPassword := strings.Repeat("é", 129)
@@ -117,7 +118,7 @@ func testBrowser(t *testing.T, pool *pgxpool.Pool) browser {
 func signInUser(t *testing.T, send browser, username string) *http.Cookie {
 	t.Helper()
 	form := url.Values{"username": {username}, "password": {"test password phrase"}}
-	expectResponse(t, send(http.MethodPost, "/register", form, nil, false), http.StatusSeeOther, "/login")
+	expectResponse(t, send(http.MethodPost, "/register", form, nil, false), http.StatusOK, "")
 	response := send(http.MethodPost, "/login", form, nil, false)
 	expectResponse(t, response, http.StatusSeeOther, "/")
 	return responseCookie(t, response)
@@ -173,4 +174,161 @@ func responseCookie(t *testing.T, response *httptest.ResponseRecorder) *http.Coo
 	}
 	t.Fatal("response did not set a session cookie")
 	return nil
+}
+
+func TestAccountChanges(t *testing.T) {
+	pool := startDatabase(t)
+	send := testBrowser(t, pool)
+	const password = "test password phrase"
+	const first = "first_demo_user"
+	const second = "second_demo_user"
+	form := url.Values{"username": {first}, "password": {password}}
+	registration := send(http.MethodPost, "/register", form, nil, false)
+	expectResponse(t, registration, http.StatusOK, "")
+	code := displayedRecoveryCode(t, registration)
+	if len(registration.Result().Cookies()) != 0 {
+		t.Fatal("registration issued a session cookie")
+	}
+
+	login := func(username, password string) *http.Cookie {
+		t.Helper()
+		response := send(http.MethodPost, "/login", url.Values{"username": {username}, "password": {password}}, nil, false)
+		expectResponse(t, response, http.StatusSeeOther, "/")
+		return responseCookie(t, response)
+	}
+	firstCookie, otherCookie := login(first, password), login(first, password)
+	unrelated := signInUser(t, send, "unrelated")
+	expectResponse(t, send(http.MethodPost, "/logout-all", nil, firstCookie, false), http.StatusSeeOther, "/")
+	for _, cookie := range []*http.Cookie{firstCookie, otherCookie} {
+		expectResponse(t, send(http.MethodGet, "/account", nil, cookie, false), http.StatusSeeOther, "/login")
+	}
+	expectResponse(t, send(http.MethodGet, "/account", nil, unrelated, false), http.StatusOK, "")
+
+	firstCookie, otherCookie = login(first, password), login(first, password)
+	const changed = "a different password"
+	change := url.Values{"current_password": {"incorrect"}, "new_password": {changed}}
+	expectResponse(t, send(http.MethodPost, "/account/password", change, firstCookie, false), http.StatusUnprocessableEntity, "")
+	expectResponse(t, send(http.MethodGet, "/account", nil, otherCookie, false), http.StatusOK, "")
+	change.Set("current_password", password)
+	update := send(http.MethodPost, "/account/password", change, firstCookie, false)
+	expectResponse(t, update, http.StatusSeeOther, "/account")
+	for _, cookie := range []*http.Cookie{firstCookie, otherCookie} {
+		expectResponse(t, send(http.MethodGet, "/account", nil, cookie, false), http.StatusSeeOther, "/login")
+	}
+	expectResponse(t, send(http.MethodPost, "/login", form, nil, false), http.StatusUnprocessableEntity, "")
+	firstCookie = responseCookie(t, update)
+
+	expectResponse(t, send(http.MethodPost, "/communities", url.Values{"slug": {"lifecycle"}}, firstCookie, false), http.StatusSeeOther, "/r/lifecycle")
+	post := send(http.MethodPost, "/r/lifecycle/posts", url.Values{"title": {"Saved post"}, "body": {"Retained text"}}, firstCookie, false)
+	path := post.Header().Get("Location")
+	reply := send(http.MethodPost, path+"/comments", url.Values{"body": {"Another author’s reply"}}, unrelated, false)
+	ownComment := send(http.MethodPost, path+"/comments", url.Values{"body": {"Original author comment"}}, firstCookie, false)
+	expectResponse(t, ownComment, http.StatusSeeOther, ownComment.Header().Get("Location"))
+	if reply.Code != http.StatusSeeOther {
+		t.Fatalf("creating reply received %d", reply.Code)
+	}
+	rename := url.Values{"current_password": {changed}, "username": {second}}
+	expectResponse(t, send(http.MethodPost, "/account/username", rename, firstCookie, false), http.StatusSeeOther, "/account")
+	expectResponse(t, send(http.MethodGet, "/u/"+first, nil, nil, false), http.StatusNotFound, "")
+	expectResponse(t, send(http.MethodPost, "/register", form, nil, false), http.StatusUnprocessableEntity, "")
+	if !strings.Contains(send(http.MethodGet, path, nil, nil, false).Body.String(), "u/"+second) {
+		t.Fatal("post does not show the renamed author")
+	}
+
+	reset := url.Values{"username": {second}, "code": {code}, "new_password": {password}}
+	responses := make(chan *httptest.ResponseRecorder, 2)
+	for range 2 {
+		go func() { responses <- send(http.MethodPost, "/recover", reset, nil, false) }()
+	}
+	success, rejected := <-responses, <-responses
+	if success.Code != http.StatusOK {
+		success, rejected = rejected, success
+	}
+	expectResponse(t, success, http.StatusOK, "")
+	expectResponse(t, rejected, http.StatusUnprocessableEntity, "")
+	newCode := displayedRecoveryCode(t, success)
+	if newCode == code {
+		t.Fatal("recovery code was not rotated")
+	}
+	expectResponse(t, send(http.MethodGet, "/account", nil, firstCookie, false), http.StatusSeeOther, "/login")
+	reset.Set("code", newCode)
+	secondReset := send(http.MethodPost, "/recover", reset, nil, false)
+	expectResponse(t, secondReset, http.StatusOK, "")
+	newCode = displayedRecoveryCode(t, secondReset)
+	firstCookie = login(second, password)
+
+	deletion := url.Values{"current_password": {password}, "confirm": {"yes"}}
+	deletion.Set("current_password", "incorrect password")
+	expectResponse(t, send(http.MethodPost, "/account/delete", deletion, firstCookie, false), http.StatusUnprocessableEntity, "")
+	deletion.Set("current_password", password)
+	expectResponse(t, send(http.MethodPost, "/account/delete", deletion, firstCookie, false), http.StatusSeeOther, "/")
+	expectResponse(t, send(http.MethodPost, "/register", url.Values{"username": {second}, "password": {password}}, nil, false), http.StatusUnprocessableEntity, "")
+	expectResponse(t, send(http.MethodGet, "/account", nil, firstCookie, false), http.StatusSeeOther, "/login")
+	profile := send(http.MethodGet, "/u/"+second, nil, nil, false)
+	expectResponse(t, profile, http.StatusNotFound, "")
+	if !strings.Contains(profile.Body.String(), "Account deleted") {
+		t.Fatal("deleted profile lacks status message")
+	}
+	retained := send(http.MethodGet, path, nil, nil, false)
+	expectResponse(t, retained, http.StatusOK, "")
+	for _, marker := range []string{"Deleted user", "Retained text", "Original author comment", "Another author", "u/unrelated"} {
+		if !strings.Contains(retained.Body.String(), marker) {
+			t.Errorf("deleted account's discussion lacks %q", marker)
+		}
+	}
+	reset.Set("code", newCode)
+	expectResponse(t, send(http.MethodPost, "/recover", reset, nil, false), http.StatusUnprocessableEntity, "")
+	expectResponse(t, send(http.MethodGet, "/r/lifecycle", nil, nil, false), http.StatusOK, "")
+}
+
+func displayedRecoveryCode(t *testing.T, response *httptest.ResponseRecorder) string {
+	t.Helper()
+	const marker = `id="recovery-code" class="text-break">`
+	_, tail, ok := strings.Cut(response.Body.String(), marker)
+	code, _, closed := strings.Cut(tail, "</code>")
+	if !ok || !closed || len(code) != 43 || response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("expected a non-cacheable recovery code page")
+	}
+	return code
+}
+
+func TestSessionIdleDeadline(t *testing.T) {
+	pool := startDatabase(t)
+	send := testBrowser(t, pool)
+	cookie := signInUser(t, send, "idle_user")
+	if _, err := pool.Exec(t.Context(), "UPDATE sessions SET last_active_at = now() - interval '24 hours'"); err != nil {
+		t.Fatal(err)
+	}
+	expectResponse(t, send(http.MethodGet, "/account", nil, cookie, false), http.StatusOK, "")
+	var refreshed bool
+	if err := pool.QueryRow(t.Context(), "SELECT last_active_at > now() - interval '1 minute' FROM sessions").Scan(&refreshed); err != nil || !refreshed {
+		t.Fatalf("idle deadline did not refresh: %v", err)
+	}
+	if _, err := pool.Exec(t.Context(), "UPDATE sessions SET last_active_at = now() - interval '25 hours'"); err != nil {
+		t.Fatal(err)
+	}
+	expectResponse(t, send(http.MethodGet, "/account", nil, cookie, false), http.StatusSeeOther, "/login")
+}
+
+func TestDemoSeedSignIn(t *testing.T) {
+	pool := startDatabase(t)
+	cfg := pool.Config()
+	for range 2 {
+		command := exec.CommandContext(t.Context(), "go", "run", "./cmd/seed", "--local-demo")
+		command.Dir = "../.."
+		command.Env = append(os.Environ(),
+			"DATABASE_URL="+cfg.ConnString(),
+			"POSTGRES_USER="+cfg.ConnConfig.User,
+			"POSTGRES_PASSWORD="+cfg.ConnConfig.Password,
+			"POSTGRES_DB="+cfg.ConnConfig.Database,
+		)
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("seed command failed: %v\n%s", err, output)
+		}
+	}
+	send := testBrowser(t, pool)
+	login := send(http.MethodPost, "/login",
+		url.Values{"username": {"demo_alice"}, "password": {"greddit-demo-local"}}, nil, false)
+	expectResponse(t, login, http.StatusSeeOther, "/")
+	expectResponse(t, send(http.MethodGet, "/account", nil, responseCookie(t, login), false), http.StatusOK, "")
 }

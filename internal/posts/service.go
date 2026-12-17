@@ -16,6 +16,7 @@ import (
 const pageSize = 20
 
 var (
+	errAuthorDeleted     = errors.New("account deleted")
 	errAuthorNotFound    = errors.New("author not found")
 	errPostNotFound      = errors.New("post not found")
 	errCommunityNotFound = errors.New("community not found")
@@ -65,6 +66,13 @@ func (s *Service) List(ctx context.Context, filter FeedFilter) ([]sqlc.ListPosts
 func (s *Service) GetAuthor(ctx context.Context, username string) (sqlc.GetPublicUserRow, error) {
 	author, err := s.queries.GetPublicUser(ctx, username)
 	if errors.Is(err, pgx.ErrNoRows) {
+		deleted, lookupErr := s.queries.IsDeletedProfile(ctx, username)
+		if lookupErr != nil {
+			return author, lookupErr
+		}
+		if deleted {
+			return author, errAuthorDeleted
+		}
 		err = errAuthorNotFound
 	}
 	return author, err
@@ -85,7 +93,7 @@ func (s *Service) GetForAuthor(ctx context.Context, id, authorID int64) (sqlc.Ge
 	if err != nil {
 		return sqlc.GetPostRow{}, err
 	}
-	if post.Post.AuthorID != authorID {
+	if post.Post.AuthorID.Int64 != authorID {
 		return sqlc.GetPostRow{}, errNotAuthor
 	}
 	return post, nil
@@ -98,7 +106,7 @@ func (s *Service) Create(ctx context.Context, slug string, authorID int64, title
 		return 0, err
 	}
 	id, err := s.queries.CreatePost(ctx, sqlc.CreatePostParams{
-		CommunitySlug: slug, AuthorID: authorID, Title: title, Body: body,
+		CommunitySlug: slug, AuthorID: pgtype.Int8{Int64: authorID, Valid: true}, Title: title, Body: body,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = errCommunityNotFound
@@ -113,7 +121,7 @@ func (s *Service) Update(ctx context.Context, id, authorID int64, title, body st
 		return err
 	}
 	rows, err := s.queries.UpdatePost(ctx, sqlc.UpdatePostParams{
-		ID: id, AuthorID: authorID, Title: title, Body: body,
+		ID: id, AuthorID: pgtype.Int8{Int64: authorID, Valid: true}, Title: title, Body: body,
 	})
 	if err != nil || rows != 0 {
 		return err
@@ -124,7 +132,7 @@ func (s *Service) Update(ctx context.Context, id, authorID int64, title, body st
 
 // Delete removes a post if it belongs to the given author.
 func (s *Service) Delete(ctx context.Context, id, authorID int64) error {
-	rows, err := s.queries.DeletePost(ctx, sqlc.DeletePostParams{ID: id, AuthorID: authorID})
+	rows, err := s.queries.DeletePost(ctx, sqlc.DeletePostParams{ID: id, AuthorID: pgtype.Int8{Int64: authorID, Valid: true}})
 	if err != nil || rows != 0 {
 		return err
 	}
