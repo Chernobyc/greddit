@@ -1,6 +1,6 @@
 # ADR 0001 — Greddit architecture and distribution
 
-**Status** — Accepted
+**Status** — Accepted, partially superseded for authentication and sessions by [ADR 0002](0002-account-security.md)
 
 **Date recorded** — 2026-12-15
 
