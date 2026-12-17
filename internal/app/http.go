@@ -60,5 +60,5 @@ func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger, secureCookie bool, 
 	comments.RegisterRoutes(e, commentService, auth.LimitAccount(abuse.New(30, 15*time.Minute)), interactions)
 	e.StaticFS("/static", static.Files)
 
-	return http.NewCrossOriginProtection().Handler(e), nil
+	return webhttp.SecurityHeaders(http.NewCrossOriginProtection().Handler(e)), nil
 }

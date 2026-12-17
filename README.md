@@ -184,3 +184,6 @@ Reload an expired guest form before resubmitting it. The single-instance demo
 generates its signing key at startup. Set `CSRF_SIGNING_KEY` to a secret
 32-byte value encoded in standard base64 to preserve tokens across restarts
 or share signing across replicas. Keep the key outside the repository.
+
+Greddit enforces a same-origin Content Security Policy. Set HSTS at the
+HTTPS frontend when deploying the site over TLS.

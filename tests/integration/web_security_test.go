@@ -48,7 +48,7 @@ func TestCSRFOnMutatingRoutes(t *testing.T) {
 	authToken := csrfValue(t, account.Body.String())
 	crossOrigin := rawWebRequest(handler, http.MethodPost, "/logout", withCSRF(nil, authToken), session, nil, true)
 	expectResponse(t, crossOrigin, http.StatusForbidden, "")
-
+	assertSecurityHeaders(t, crossOrigin)
 	expectResponse(t, raw(http.MethodGet, "/account", nil, session, nil), http.StatusOK, "")
 
 	rotation := raw(http.MethodPost, "/login", withCSRF(form, authToken), session, guestCookie)
@@ -63,7 +63,7 @@ func TestWebInputAndResponsePolicy(t *testing.T) {
 	page := rawWebRequest(handler, http.MethodGet, "/register", nil, nil, nil, false)
 	guest := guestCSRFCookie(page.Result())
 	token := csrfValue(t, page.Body.String())
-
+	assertSecurityHeaders(t, page)
 	if page.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("guest token page can be cached")
 	}
@@ -93,7 +93,7 @@ func TestWebInputAndResponsePolicy(t *testing.T) {
 			w := httptest.NewRecorder()
 			handler.ServeHTTP(w, r)
 			expectResponse(t, w, tc.want, "")
-
+			assertSecurityHeaders(t, w)
 		})
 	}
 
@@ -127,7 +127,7 @@ func TestWebInputAndResponsePolicy(t *testing.T) {
 	hx := http.Header{"HX-Request": {"true"}}
 	fragment := send(http.MethodPost, path+"/vote", url.Values{"value": {"1"}}, user, false, hx)
 	expectResponse(t, fragment, http.StatusOK, "")
-
+	assertSecurityHeaders(t, fragment)
 	if !strings.Contains(fragment.Body.String(), `hx-post="`+path+`/vote"`) ||
 		fragment.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("fragment lacks an origin-relative action or cache protection")
@@ -139,5 +139,20 @@ func assertEscaped(t *testing.T, html, sample string) {
 	t.Helper()
 	if strings.Contains(html, sample) || !strings.Contains(html, "&lt;em") || !strings.Contains(html, "plain text") {
 		t.Fatal("expected the sample markup to remain escaped text")
+	}
+}
+
+func assertSecurityHeaders(t *testing.T, response *httptest.ResponseRecorder) {
+	t.Helper()
+	headers := response.Header()
+	if headers.Get("X-Content-Type-Options") != "nosniff" || headers.Get("X-Frame-Options") != "DENY" ||
+		headers.Get("Referrer-Policy") != "strict-origin-when-cross-origin" ||
+		headers.Get("Permissions-Policy") != "camera=(), microphone=(), geolocation=()" {
+		t.Fatal("common security headers are missing or incorrect")
+	}
+	policy := headers.Get("Content-Security-Policy")
+	if !strings.Contains(policy, "script-src 'self'") || !strings.Contains(policy, "frame-ancestors 'none'") ||
+		strings.Contains(policy, "unsafe-inline") || strings.Contains(policy, "unsafe-eval") {
+		t.Fatalf("unexpected enforced CSP: %q", policy)
 	}
 }
