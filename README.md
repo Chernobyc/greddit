@@ -154,3 +154,25 @@ when forwarding requests to Greddit.
 
 Existing demo databases with bcrypt credentials need to be recreated for
 the Argon2id demo accounts. Back up any data you want to keep first.
+
+### Request limits and reverse proxies
+
+Greddit tracks request limits per running server process. Sign-in and recovery
+have separate budgets of five failed attempts per submitted username and
+30 requests per source IP per 15 minutes. Registration allows five requests
+per source IP per 15 minutes. Signed-in write budgets are five community
+creations per hour, ten post writes and thirty comment writes per 15 minutes,
+and sixty vote or subscription changes per minute. A 429 response includes
+a rounded retry delay in seconds.
+
+Set `TRUSTED_PROXIES` to a comma-separated list of IP addresses or CIDRs
+when a trusted reverse proxy overwrites `X-Real-IP` with the original client
+address. Restrict backend access to the intended proxy. Direct connections
+use the socket peer by default. Configure HTTPS cookies independently.
+
+The HTTP server uses a 32 KiB header limit and 128 KiB body limit. Forms can
+enforce smaller limits. Header reads, request reads, response writes and idle
+connections have timeouts of 5, 15, 20 and 60 seconds respectively. Handlers
+have 15 seconds and database operations have up to 5 seconds within that
+budget. The server allows 12 PostgreSQL connections and four concurrent
+HTTP password operations per process.

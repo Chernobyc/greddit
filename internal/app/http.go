@@ -4,23 +4,30 @@ package app
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
+	"github.com/Chernobyc/greddit/internal/abuse"
 	"github.com/Chernobyc/greddit/internal/auth"
 	"github.com/Chernobyc/greddit/internal/comments"
 	"github.com/Chernobyc/greddit/internal/communities"
+	"github.com/Chernobyc/greddit/internal/database"
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
 	"github.com/Chernobyc/greddit/internal/posts"
 	"github.com/Chernobyc/greddit/web/static"
 )
 
 // NewHTTPHandler builds the handler used by the server and integration tests.
-func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger, secureCookie bool) (http.Handler, error) {
-	queries := sqlc.New(pool)
-	accounts := auth.NewHandler(auth.NewService(pool), secureCookie)
+func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger, secureCookie bool, trustedProxies []string) (http.Handler, error) {
+	peers, err := abuse.ParseProxyTrust(trustedProxies)
+	if err != nil {
+		return nil, err
+	}
+	queries := sqlc.New(database.WithTimeout(pool))
+	accounts := auth.NewHandler(auth.NewService(pool), secureCookie, peers)
 	e := echo.New()
 	e.Logger = logger
 	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
@@ -35,16 +42,17 @@ func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger, secureCookie bool) 
 			return nil
 		},
 	}))
-	e.Use(middleware.Recover())
+	e.Use(middleware.Recover(), requestDeadline(handlerTimeout), requestBodyLimit)
 	e.Use(accounts.LoadUser)
 	accounts.RegisterRoutes(e)
 	communityService := communities.NewService(queries)
 	postService := posts.NewService(queries)
 	commentService := comments.NewService(queries)
 
-	communities.RegisterRoutes(e, communityService)
-	posts.RegisterRoutes(e, postService, communityService, commentService)
-	comments.RegisterRoutes(e, commentService)
+	interactions := auth.LimitAccount(abuse.New(60, time.Minute))
+	communities.RegisterRoutes(e, communityService, auth.LimitAccount(abuse.New(5, time.Hour)), interactions)
+	posts.RegisterRoutes(e, postService, communityService, commentService, auth.LimitAccount(abuse.New(10, 15*time.Minute)), interactions)
+	comments.RegisterRoutes(e, commentService, auth.LimitAccount(abuse.New(30, 15*time.Minute)), interactions)
 	e.StaticFS("/static", static.Files)
 
 	return http.NewCrossOriginProtection().Handler(e), nil

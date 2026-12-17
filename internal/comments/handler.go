@@ -18,15 +18,15 @@ type handler struct {
 }
 
 // RegisterRoutes adds the comment forms, author actions, and voting endpoint.
-func RegisterRoutes(e *echo.Echo, service *Service) {
+func RegisterRoutes(e *echo.Echo, service *Service, writeLimit, interactionsLimit echo.MiddlewareFunc) {
 	h := handler{comments: service}
 	formLimit := middleware.BodyLimit(40 * 1024)
 
-	e.POST("/posts/:id/comments", h.create, auth.RequireUser, formLimit)
+	e.POST("/posts/:id/comments", h.create, auth.RequireUser, writeLimit, formLimit)
 	e.GET("/comments/:id/edit", h.edit, auth.RequireUser)
-	e.POST("/comments/:id/edit", h.update, auth.RequireUser, formLimit)
+	e.POST("/comments/:id/edit", h.update, auth.RequireUser, writeLimit, formLimit)
 	e.POST("/comments/:id/delete", h.delete, auth.RequireUser)
-	e.POST("/comments/:id/vote", h.vote, auth.RequireUser, middleware.BodyLimit(1024))
+	e.POST("/comments/:id/vote", h.vote, auth.RequireUser, interactionsLimit, middleware.BodyLimit(1024))
 }
 
 func (h *handler) create(c *echo.Context) error {

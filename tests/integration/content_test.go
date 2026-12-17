@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -72,11 +71,15 @@ func TestCommunitiesAndPosts(t *testing.T) {
 	}
 
 	expectResponse(t, send(http.MethodPost, "/communities", url.Values{"slug": {"python"}}, reader, false), http.StatusSeeOther, "/r/python")
-	for i := 1; i <= 20; i++ {
-		title := fmt.Sprintf("Newer publication %02d", i)
-		form := url.Values{"title": {title}, "body": {"Pagination fixture"}}
-		created := send(http.MethodPost, "/r/python/posts", form, reader, false)
-		expectResponse(t, created, http.StatusSeeOther, created.Header().Get("Location"))
+	// Populate the pagination fixture without spending the author's request budget.
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO posts (community_id, author_id, title, body, created_at)
+		SELECT communities.id, users.id, 'Newer publication ' || lpad(i::text, 2, '0'),
+		       'Pagination fixture', now() + i * interval '1 millisecond'
+		FROM communities, users, generate_series(1, 20) AS series(i)
+		WHERE communities.slug = 'python' AND users.username = $1
+	`, "reader"); err != nil {
+		t.Fatal(err)
 	}
 	firstPage := send(http.MethodGet, "/", nil, nil, false)
 	expectResponse(t, firstPage, http.StatusOK, "")

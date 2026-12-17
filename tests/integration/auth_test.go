@@ -88,7 +88,7 @@ type browser func(method, path string, form url.Values, cookie *http.Cookie, cro
 
 func testBrowser(t *testing.T, pool *pgxpool.Pool) browser {
 	t.Helper()
-	handler, err := app.NewHTTPHandler(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), false)
+	handler, err := app.NewHTTPHandler(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +296,7 @@ func displayedRecoveryCode(t *testing.T, response *httptest.ResponseRecorder) st
 func TestSecureSessionCookies(t *testing.T) {
 	pool := startDatabase(t)
 	signInUser(t, testBrowser(t, pool), "tls_user")
-	handler, err := app.NewHTTPHandler(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), true)
+	handler, err := app.NewHTTPHandler(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

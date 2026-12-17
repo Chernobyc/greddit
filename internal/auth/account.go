@@ -20,8 +20,8 @@ func lockAccount(ctx context.Context, q *sqlc.Queries, id int64) (sqlc.LockAccou
 	return row, err
 }
 
-func (s *Service) withAccount(ctx context.Context, id int64, token string, changeName bool, run func(*sqlc.Queries, sqlc.LockAccountRow) error) error {
-	return s.transact(ctx, func(q *sqlc.Queries) error {
+func (s *Service) withAccount(ctx context.Context, id int64, token string, changeName bool, run func(context.Context, *sqlc.Queries, sqlc.LockAccountRow) error) error {
+	return s.transact(ctx, func(ctx context.Context, q *sqlc.Queries) error {
 		if changeName {
 			if err := q.LockUsernames(ctx); err != nil {
 				return err
@@ -38,7 +38,7 @@ func (s *Service) withAccount(ctx context.Context, id int64, token string, chang
 		if !active {
 			return errCredentials
 		}
-		return run(q, account)
+		return run(ctx, q, account)
 	})
 }
 
@@ -48,7 +48,7 @@ func (s *Service) ChangePassword(ctx context.Context, id int64, token, current, 
 	}
 	var replacement string
 	var expires time.Time
-	err := s.withAccount(ctx, id, token, false, func(q *sqlc.Queries, account sqlc.LockAccountRow) error {
+	err := s.withAccount(ctx, id, token, false, func(ctx context.Context, q *sqlc.Queries, account sqlc.LockAccountRow) error {
 		if !VerifyPassword(account.PasswordHash, current) {
 			return errCredentials
 		}
@@ -66,7 +66,7 @@ func (s *Service) Rename(ctx context.Context, id int64, token, password, usernam
 	if !users.ValidUsername(username) {
 		return errUsernameFormat
 	}
-	return s.withAccount(ctx, id, token, true, func(q *sqlc.Queries, account sqlc.LockAccountRow) error {
+	return s.withAccount(ctx, id, token, true, func(ctx context.Context, q *sqlc.Queries, account sqlc.LockAccountRow) error {
 		if !VerifyPassword(account.PasswordHash, password) {
 			return errCredentials
 		}
@@ -82,7 +82,7 @@ func (s *Service) Rename(ctx context.Context, id int64, token, password, usernam
 }
 
 func (s *Service) Delete(ctx context.Context, id int64, token, password string) error {
-	return s.withAccount(ctx, id, token, true, func(q *sqlc.Queries, account sqlc.LockAccountRow) error {
+	return s.withAccount(ctx, id, token, true, func(ctx context.Context, q *sqlc.Queries, account sqlc.LockAccountRow) error {
 		if !VerifyPassword(account.PasswordHash, password) {
 			return errCredentials
 		}
@@ -109,7 +109,7 @@ func (s *Service) Recover(ctx context.Context, username, code, password string) 
 		return "", err
 	}
 	replacement, replacementDigest := NewRecoveryCode()
-	err = s.transact(ctx, func(q *sqlc.Queries) error {
+	err = s.transact(ctx, func(ctx context.Context, q *sqlc.Queries) error {
 		account, err := lockAccount(ctx, q, user.ID)
 		if err != nil {
 			return err

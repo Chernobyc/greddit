@@ -46,8 +46,13 @@ func (h *Handler) logoutAll(c *echo.Context) error {
 func (h *Handler) changePassword(c *echo.Context) error {
 	r := c.Request()
 	if err := r.ParseForm(); err != nil {
-		return echo.ErrBadRequest
+		return formError(err)
 	}
+	release, err := h.passwordSlot(c)
+	if err != nil {
+		return err
+	}
+	defer release()
 	token, expires, err := h.service.ChangePassword(r.Context(), CurrentUser(c).ID, sessionToken(c),
 		r.PostForm.Get("current_password"), r.PostForm.Get("new_password"))
 	if err != nil {
@@ -60,8 +65,13 @@ func (h *Handler) changePassword(c *echo.Context) error {
 func (h *Handler) rename(c *echo.Context) error {
 	r := c.Request()
 	if err := r.ParseForm(); err != nil {
-		return echo.ErrBadRequest
+		return formError(err)
 	}
+	release, err := h.passwordSlot(c)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := h.service.Rename(r.Context(), CurrentUser(c).ID, sessionToken(c),
 		r.PostForm.Get("current_password"), r.PostForm.Get("username")); err != nil {
 		return accountError(c, err)
@@ -72,11 +82,16 @@ func (h *Handler) rename(c *echo.Context) error {
 func (h *Handler) deleteAccount(c *echo.Context) error {
 	r := c.Request()
 	if err := r.ParseForm(); err != nil {
-		return echo.ErrBadRequest
+		return formError(err)
 	}
 	if r.PostForm.Get("confirm") != "yes" {
 		return renderAccount(c, http.StatusUnprocessableEntity, "Confirm that you want to delete your account.")
 	}
+	release, err := h.passwordSlot(c)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := h.service.Delete(r.Context(), CurrentUser(c).ID, sessionToken(c), r.PostForm.Get("current_password")); err != nil {
 		return accountError(c, err)
 	}
@@ -90,10 +105,25 @@ func (h *Handler) showRecovery(c *echo.Context) error {
 
 func (h *Handler) recoverAccount(c *echo.Context) error {
 	r := c.Request()
-	if err := r.ParseForm(); err != nil {
-		return echo.ErrBadRequest
+	parseErr := r.ParseForm()
+	username := r.PostForm.Get("username")
+	releaseAttempt, err := h.reserveCredentials(c, h.recoveryLimits, username, parseErr)
+	if err != nil {
+		return err
 	}
-	code, err := h.service.Recover(r.Context(), r.PostForm.Get("username"), r.PostForm.Get("code"), r.PostForm.Get("new_password"))
+	var failedCredentials bool
+	defer func() {
+		if !failedCredentials {
+			releaseAttempt()
+		}
+	}()
+	releaseWork, err := h.passwordSlot(c)
+	if err != nil {
+		return err
+	}
+	defer releaseWork()
+	code, err := h.service.Recover(r.Context(), username, r.PostForm.Get("code"), r.PostForm.Get("new_password"))
+	failedCredentials = errors.Is(err, errCredentials)
 	switch {
 	case err == nil:
 		return showRecoveryCode(c, code)

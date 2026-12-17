@@ -23,7 +23,7 @@ type handler struct {
 }
 
 // RegisterRoutes adds the public feeds, post pages, profiles, and author-only forms to Echo.
-func RegisterRoutes(e *echo.Echo, service *Service, communityService *communities.Service, commentService *comments.Service) {
+func RegisterRoutes(e *echo.Echo, service *Service, communityService *communities.Service, commentService *comments.Service, writeLimit, interactionsLimit echo.MiddlewareFunc) {
 	h := handler{posts: service, communities: communityService, comments: commentService}
 	formLimit := middleware.BodyLimit(128 * 1024)
 
@@ -32,11 +32,11 @@ func RegisterRoutes(e *echo.Echo, service *Service, communityService *communitie
 	e.GET("/u/:username", h.feed)
 	e.GET("/r/:slug", h.feed)
 	e.GET("/r/:slug/posts/new", h.newPost, auth.RequireUser)
-	e.POST("/r/:slug/posts", h.createPost, auth.RequireUser, formLimit)
+	e.POST("/r/:slug/posts", h.createPost, auth.RequireUser, writeLimit, formLimit)
 	e.GET("/posts/:id", h.showPost)
-	e.POST("/posts/:id/vote", h.vote, auth.RequireUser, middleware.BodyLimit(1024))
+	e.POST("/posts/:id/vote", h.vote, auth.RequireUser, interactionsLimit, middleware.BodyLimit(1024))
 	e.GET("/posts/:id/edit", h.editPost, auth.RequireUser)
-	e.POST("/posts/:id/edit", h.updatePost, auth.RequireUser, formLimit)
+	e.POST("/posts/:id/edit", h.updatePost, auth.RequireUser, writeLimit, formLimit)
 	e.GET("/posts/:id/delete", h.confirmDelete, auth.RequireUser)
 	e.POST("/posts/:id/delete", h.deletePost, auth.RequireUser)
 }

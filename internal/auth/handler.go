@@ -8,6 +8,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
+	"github.com/Chernobyc/greddit/internal/abuse"
 	"github.com/Chernobyc/greddit/internal/webhttp"
 	"github.com/Chernobyc/greddit/web/views/pages"
 )
@@ -19,20 +20,29 @@ const (
 
 // Handler serves the account forms and manages the browser's session cookie.
 type Handler struct {
-	service      *Service
-	secureCookie bool
+	service                     *Service
+	secureCookie                bool
+	peers                       abuse.ProxyTrust
+	registrations               *abuse.Limiter
+	loginLimits, recoveryLimits credentialLimits
+	passwordWork                chan struct{}
 }
 
 // NewHandler connects the account forms to the account service.
-func NewHandler(service *Service, secureCookie bool) *Handler {
-	return &Handler{service: service, secureCookie: secureCookie}
+func NewHandler(service *Service, secureCookie bool, peers abuse.ProxyTrust) *Handler {
+	return &Handler{
+		service: service, secureCookie: secureCookie, peers: peers,
+		registrations: abuse.New(5, 15*time.Minute),
+		loginLimits:   newCredentialLimits(), recoveryLimits: newCredentialLimits(),
+		passwordWork: make(chan struct{}, 4),
+	}
 }
 
 // RegisterRoutes adds the registration, login, and logout endpoints to Echo.
 func (h *Handler) RegisterRoutes(e *echo.Echo) {
 	formLimit := middleware.BodyLimit(16 * 1024)
 	e.GET("/register", h.showRegistration)
-	e.POST("/register", h.register, formLimit)
+	e.POST("/register", h.register, h.registrationLimit, formLimit)
 	e.GET("/login", h.showLogin)
 	e.POST("/login", h.login, formLimit)
 	e.POST("/logout", h.logout, RequireUser)
@@ -85,9 +95,14 @@ func (h *Handler) showRegistration(c *echo.Context) error {
 func (h *Handler) register(c *echo.Context) error {
 	r := c.Request()
 	if err := r.ParseForm(); err != nil {
-		return echo.ErrBadRequest
+		return formError(err)
 	}
 	form := pages.AuthForm{Username: r.PostForm.Get("username")}
+	release, err := h.passwordSlot(c)
+	if err != nil {
+		return err
+	}
+	defer release()
 	code, err := h.service.Register(r.Context(), form.Username, r.PostForm.Get("password"))
 	switch {
 	case err == nil:
@@ -110,11 +125,25 @@ func (h *Handler) showLogin(c *echo.Context) error {
 
 func (h *Handler) login(c *echo.Context) error {
 	r := c.Request()
-	if err := r.ParseForm(); err != nil {
-		return echo.ErrBadRequest
-	}
+	parseErr := r.ParseForm()
 	form := pages.AuthForm{Username: r.PostForm.Get("username")}
+	releaseAttempt, err := h.reserveCredentials(c, h.loginLimits, form.Username, parseErr)
+	if err != nil {
+		return err
+	}
+	var failedCredentials bool
+	defer func() {
+		if !failedCredentials {
+			releaseAttempt()
+		}
+	}()
+	releaseWork, err := h.passwordSlot(c)
+	if err != nil {
+		return err
+	}
+	defer releaseWork()
 	token, expires, err := h.service.Login(r.Context(), form.Username, r.PostForm.Get("password"), sessionToken(c))
+	failedCredentials = errors.Is(err, errCredentials)
 	if errors.Is(err, errCredentials) {
 		form.Error = "Incorrect username or password."
 		return webhttp.Render(c, http.StatusUnprocessableEntity, pages.Login(form))

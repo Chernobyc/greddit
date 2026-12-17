@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Chernobyc/greddit/internal/database"
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
 	"github.com/Chernobyc/greddit/internal/users"
 )
@@ -41,12 +42,14 @@ type Service struct {
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, queries: sqlc.New(pool), dummyHash: HashPassword("unused fallback password")}
+	return &Service{pool: pool, queries: sqlc.New(database.WithTimeout(pool)), dummyHash: HashPassword("unused fallback password")}
 }
 
-func (s *Service) transact(ctx context.Context, run func(*sqlc.Queries) error) error {
+func (s *Service) transact(ctx context.Context, run func(context.Context, *sqlc.Queries) error) error {
+	ctx, cancel := context.WithTimeout(ctx, database.OperationTimeout)
+	defer cancel()
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		return run(s.queries.WithTx(tx))
+		return run(ctx, s.queries.WithTx(tx))
 	})
 }
 
@@ -59,7 +62,7 @@ func (s *Service) Register(ctx context.Context, username, password string) (stri
 	}
 	code, digest := NewRecoveryCode()
 	hash := HashPassword(password)
-	err := s.transact(ctx, func(q *sqlc.Queries) error {
+	err := s.transact(ctx, func(ctx context.Context, q *sqlc.Queries) error {
 		if err := q.LockUsernames(ctx); err != nil {
 			return err
 		}
@@ -89,7 +92,7 @@ func (s *Service) Login(ctx context.Context, username, password, previousToken s
 	}
 	var token string
 	var expires time.Time
-	err = s.transact(ctx, func(q *sqlc.Queries) error {
+	err = s.transact(ctx, func(ctx context.Context, q *sqlc.Queries) error {
 		current, err := lockAccount(ctx, q, user.ID)
 		if err != nil {
 			return err
@@ -134,7 +137,7 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 }
 
 func (s *Service) LogoutAll(ctx context.Context, userID int64, token string) error {
-	return s.withAccount(ctx, userID, token, false, func(q *sqlc.Queries, _ sqlc.LockAccountRow) error {
+	return s.withAccount(ctx, userID, token, false, func(ctx context.Context, q *sqlc.Queries, _ sqlc.LockAccountRow) error {
 		return q.DeleteUserSessions(ctx, userID)
 	})
 }

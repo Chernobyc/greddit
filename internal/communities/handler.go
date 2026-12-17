@@ -13,7 +13,7 @@ import (
 )
 
 // RegisterRoutes adds the community directory, creation form, and subscription actions.
-func RegisterRoutes(e *echo.Echo, service *Service) {
+func RegisterRoutes(e *echo.Echo, service *Service, createLimit, interactionsLimit echo.MiddlewareFunc) {
 	e.GET("/communities", func(c *echo.Context) error {
 		communities, err := service.List(c.Request().Context())
 		if err != nil {
@@ -30,13 +30,13 @@ func RegisterRoutes(e *echo.Echo, service *Service) {
 	}, auth.RequireUser)
 	e.POST("/communities", func(c *echo.Context) error {
 		return createCommunity(c, service)
-	}, auth.RequireUser, middleware.BodyLimit(16*1024))
+	}, auth.RequireUser, createLimit, middleware.BodyLimit(16*1024))
 	e.POST("/r/:slug/subscribe", func(c *echo.Context) error {
 		return setSubscription(c, service, true)
-	}, auth.RequireUser)
+	}, auth.RequireUser, interactionsLimit)
 	e.POST("/r/:slug/unsubscribe", func(c *echo.Context) error {
 		return setSubscription(c, service, false)
-	}, auth.RequireUser)
+	}, auth.RequireUser, interactionsLimit)
 }
 
 func createCommunity(c *echo.Context, service *Service) error {
