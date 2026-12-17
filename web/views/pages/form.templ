@@ -1,0 +1,7 @@
+package pages
+
+import "github.com/Chernobyc/greddit/internal/webhttp"
+
+templ formToken() {
+	<input type="hidden" name="_csrf" value={ webhttp.FormToken(ctx) }/>
+}

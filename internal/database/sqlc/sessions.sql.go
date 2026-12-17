@@ -13,7 +13,8 @@ import (
 
 const createSession = `-- name: CreateSession :exec
 WITH previous_session AS (
-    DELETE FROM sessions WHERE sessions.token_hash = $4::bytea
+    DELETE FROM sessions
+    WHERE sessions.token_hash = $4::bytea
 )
 INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)
 `
@@ -44,11 +45,22 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
 	return err
 }
 
+const deleteUserSessions = `-- name: DeleteUserSessions :exec
+DELETE FROM sessions WHERE user_id = $1
+`
+
+func (q *Queries) DeleteUserSessions(ctx context.Context, userID int64) error {
+	_, err := q.db.Exec(ctx, deleteUserSessions, userID)
+	return err
+}
+
 const getSessionUser = `-- name: GetSessionUser :one
-SELECT users.id, users.username
-FROM sessions
-JOIN users ON users.id = sessions.user_id
-WHERE sessions.token_hash = $1 AND sessions.expires_at > now()
+UPDATE sessions SET last_active_at = GREATEST(sessions.last_active_at, statement_timestamp())
+FROM users
+WHERE sessions.token_hash = $1 AND sessions.user_id = users.id
+  AND sessions.expires_at > statement_timestamp()
+  AND sessions.last_active_at > statement_timestamp() - interval '25 hours'
+RETURNING users.id, users.username
 `
 
 type GetSessionUserRow struct {
@@ -61,4 +73,24 @@ func (q *Queries) GetSessionUser(ctx context.Context, tokenHash []byte) (GetSess
 	var i GetSessionUserRow
 	err := row.Scan(&i.ID, &i.Username)
 	return i, err
+}
+
+const isActiveSession = `-- name: IsActiveSession :one
+SELECT EXISTS (
+    SELECT 1 FROM sessions WHERE token_hash = $1 AND user_id = $2
+      AND expires_at > statement_timestamp()
+      AND last_active_at > statement_timestamp() - interval '25 hours'
+)
+`
+
+type IsActiveSessionParams struct {
+	TokenHash []byte
+	UserID    int64
+}
+
+func (q *Queries) IsActiveSession(ctx context.Context, arg IsActiveSessionParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isActiveSession, arg.TokenHash, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

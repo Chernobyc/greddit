@@ -84,6 +84,7 @@ templ commentItem(comment CommentView, signedIn bool) {
 			if comment.CanEdit {
 				<a class="btn btn-outline-dark btn-sm" href={ templ.URL(commentAction(comment.ID, "/edit")) }>Edit</a>
 				<form method="post" action={ templ.URL(commentAction(comment.ID, "/delete")) }>
+					@formToken()
 					<button class="btn btn-outline-danger btn-sm" type="submit">Delete</button>
 				</form>
 			}
@@ -103,6 +104,7 @@ templ CommentEditor(username string, form CommentForm) {
 
 templ commentForm(form CommentForm) {
 	<form method="post" action={ commentFormAction(form) }>
+		@formToken()
 		if form.ParentID != 0 {
 			<input type="hidden" name="parent_id" value={ strconv.FormatInt(form.ParentID, 10) }/>
 		}

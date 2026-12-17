@@ -188,6 +188,7 @@ templ PostEditor(username string, form PostForm) {
 		<a class="link-secondary" href={ templ.URL("/r/" + form.Community) }>r/{ form.Community }</a>
 		<h1 class="page-title mt-3 mb-4">{ postEditorHeading(form.ID) }</h1>
 		<form class="panel form-panel d-grid gap-2" method="post" action={ postEditorAction(form) }>
+			@formToken()
 			<div class="mb-3">
 				<label class="form-label" for="title">Title</label>
 				<input class="form-control" id="title" name="title" value={ form.Title } required/>
@@ -218,6 +219,7 @@ templ ConfirmPostDeletion(username string, form PostForm) {
 		<h1 class="page-title mb-3">Delete this post?</h1>
 		<p class="text-break">{ form.Title }</p>
 		<form class="d-flex flex-wrap gap-2" method="post" action={ postURL(form.ID, "/delete") }>
+			@formToken()
 			<button class="btn btn-danger" type="submit">Delete</button>
 			<a class="btn btn-outline-dark" href={ postURL(form.ID, "") }>Cancel</a>
 		</form>

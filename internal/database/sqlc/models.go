@@ -11,7 +11,7 @@ import (
 type Comment struct {
 	ID        int64
 	PostID    int64
-	AuthorID  int64
+	AuthorID  pgtype.Int8
 	ParentID  pgtype.Int8
 	Body      string
 	CreatedAt pgtype.Timestamptz
@@ -28,14 +28,22 @@ type Community struct {
 	ID          int64
 	Slug        string
 	Description string
-	CreatorID   int64
+	CreatorID   pgtype.Int8
 	CreatedAt   pgtype.Timestamptz
+}
+
+type DemoSeedCompletion struct {
+	Completed bool
+}
+
+type DemoSeedPopulation struct {
+	Populated pgtype.Bool
 }
 
 type Post struct {
 	ID          int64
 	CommunityID int64
-	AuthorID    int64
+	AuthorID    pgtype.Int8
 	Title       string
 	Body        string
 	CreatedAt   pgtype.Timestamptz
@@ -48,10 +56,16 @@ type PostVote struct {
 	Value  int16
 }
 
+type RetiredUsername struct {
+	Username       string
+	AccountDeleted bool
+}
+
 type Session struct {
-	TokenHash []byte
-	UserID    int64
-	ExpiresAt pgtype.Timestamptz
+	TokenHash    []byte
+	UserID       int64
+	ExpiresAt    pgtype.Timestamptz
+	LastActiveAt pgtype.Timestamptz
 }
 
 type Subscription struct {
@@ -64,4 +78,5 @@ type User struct {
 	Username     string
 	PasswordHash string
 	CreatedAt    pgtype.Timestamptz
+	RecoveryHash []byte
 }

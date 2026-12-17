@@ -3,7 +3,7 @@
 package integration
 
 import (
-	"fmt"
+	"bytes"
 	"net/http"
 	"net/url"
 	"strings"
@@ -12,7 +12,8 @@ import (
 
 func TestCommunitiesAndPosts(t *testing.T) {
 	pool := startDatabase(t)
-	send := testBrowser(t, pool)
+	var logs bytes.Buffer
+	send := browserFor(t, testHandlerWithLogs(t, pool, false, &logs))
 
 	author := signInUser(t, send, "writer")
 	reader := signInUser(t, send, "reader")
@@ -61,7 +62,9 @@ func TestCommunitiesAndPosts(t *testing.T) {
 
 	updated := url.Values{"title": {"Working with contexts"}, "body": {"Updated body"}}
 	expectResponse(t, send(http.MethodGet, location+"/edit", nil, author, false), http.StatusOK, "")
-	expectResponse(t, send(http.MethodGet, location+"/edit", nil, reader, false), http.StatusForbidden, "")
+	denied := send(http.MethodGet, location+"/edit", nil, reader, false)
+	expectResponse(t, denied, http.StatusForbidden, "")
+	expectEvent(t, logs.String(), denied, "authorization", "denied")
 	expectResponse(t, send(http.MethodPost, location+"/edit", updated, reader, false), http.StatusForbidden, "")
 	expectResponse(t, send(http.MethodPost, location+"/delete", nil, reader, false), http.StatusForbidden, "")
 	expectResponse(t, send(http.MethodPost, location+"/edit", updated, author, false), http.StatusSeeOther, location)
@@ -72,11 +75,15 @@ func TestCommunitiesAndPosts(t *testing.T) {
 	}
 
 	expectResponse(t, send(http.MethodPost, "/communities", url.Values{"slug": {"python"}}, reader, false), http.StatusSeeOther, "/r/python")
-	for i := 1; i <= 20; i++ {
-		title := fmt.Sprintf("Newer publication %02d", i)
-		form := url.Values{"title": {title}, "body": {"Pagination fixture"}}
-		created := send(http.MethodPost, "/r/python/posts", form, reader, false)
-		expectResponse(t, created, http.StatusSeeOther, created.Header().Get("Location"))
+	// Populate the pagination fixture without spending the author's request budget.
+	if _, err := pool.admin.Exec(t.Context(), `
+		INSERT INTO posts (community_id, author_id, title, body, created_at)
+		SELECT communities.id, users.id, 'Newer publication ' || lpad(i::text, 2, '0'),
+		       'Pagination fixture', now() + i * interval '1 millisecond'
+		FROM communities, users, generate_series(1, 20) AS series(i)
+		WHERE communities.slug = 'python' AND users.username = $1
+	`, "reader"); err != nil {
+		t.Fatal(err)
 	}
 	firstPage := send(http.MethodGet, "/", nil, nil, false)
 	expectResponse(t, firstPage, http.StatusOK, "")

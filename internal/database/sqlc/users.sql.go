@@ -10,21 +10,33 @@ import (
 )
 
 const createUser = `-- name: CreateUser :execrows
-INSERT INTO users (username, password_hash) VALUES ($1, $2)
+INSERT INTO users (username, password_hash, recovery_hash)
+SELECT $1::text, $2, $3
+WHERE NOT EXISTS (SELECT 1 FROM retired_usernames WHERE username = $1)
 ON CONFLICT (username) DO NOTHING
 `
 
 type CreateUserParams struct {
 	Username     string
 	PasswordHash string
+	RecoveryHash []byte
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (int64, error) {
-	result, err := q.db.Exec(ctx, createUser, arg.Username, arg.PasswordHash)
+	result, err := q.db.Exec(ctx, createUser, arg.Username, arg.PasswordHash, arg.RecoveryHash)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteUser = `-- name: DeleteUser :exec
+DELETE FROM users WHERE id = $1
+`
+
+func (q *Queries) DeleteUser(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, deleteUser, id)
+	return err
 }
 
 const getPublicUser = `-- name: GetPublicUser :one
@@ -44,17 +56,116 @@ func (q *Queries) GetPublicUser(ctx context.Context, username string) (GetPublic
 }
 
 const getUserByUsername = `-- name: GetUserByUsername :one
-SELECT id, password_hash FROM users WHERE username = $1
+SELECT id, username, password_hash, recovery_hash FROM users WHERE username = $1
 `
 
 type GetUserByUsernameRow struct {
 	ID           int64
+	Username     string
 	PasswordHash string
+	RecoveryHash []byte
 }
 
 func (q *Queries) GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error) {
 	row := q.db.QueryRow(ctx, getUserByUsername, username)
 	var i GetUserByUsernameRow
-	err := row.Scan(&i.ID, &i.PasswordHash)
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.PasswordHash,
+		&i.RecoveryHash,
+	)
 	return i, err
+}
+
+const isDeletedProfile = `-- name: IsDeletedProfile :one
+SELECT EXISTS (SELECT 1 FROM retired_usernames WHERE username = $1 AND account_deleted)
+`
+
+func (q *Queries) IsDeletedProfile(ctx context.Context, username string) (bool, error) {
+	row := q.db.QueryRow(ctx, isDeletedProfile, username)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const lockAccount = `-- name: LockAccount :one
+SELECT id, username, password_hash, recovery_hash FROM users WHERE id = $1 FOR UPDATE
+`
+
+type LockAccountRow struct {
+	ID           int64
+	Username     string
+	PasswordHash string
+	RecoveryHash []byte
+}
+
+func (q *Queries) LockAccount(ctx context.Context, id int64) (LockAccountRow, error) {
+	row := q.db.QueryRow(ctx, lockAccount, id)
+	var i LockAccountRow
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.PasswordHash,
+		&i.RecoveryHash,
+	)
+	return i, err
+}
+
+const lockUsernames = `-- name: LockUsernames :exec
+SELECT pg_advisory_xact_lock(hashtext('greddit:usernames'))
+`
+
+func (q *Queries) LockUsernames(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockUsernames)
+	return err
+}
+
+const renameUser = `-- name: RenameUser :execrows
+UPDATE users SET username = $2
+WHERE users.id = $1
+  AND NOT EXISTS (SELECT 1 FROM retired_usernames WHERE username = $2)
+  AND NOT EXISTS (SELECT 1 FROM users AS existing WHERE existing.username = $2)
+`
+
+type RenameUserParams struct {
+	ID       int64
+	Username string
+}
+
+func (q *Queries) RenameUser(ctx context.Context, arg RenameUserParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renameUser, arg.ID, arg.Username)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const retireUsername = `-- name: RetireUsername :exec
+INSERT INTO retired_usernames (username, account_deleted) VALUES ($1, $2)
+`
+
+type RetireUsernameParams struct {
+	Username       string
+	AccountDeleted bool
+}
+
+func (q *Queries) RetireUsername(ctx context.Context, arg RetireUsernameParams) error {
+	_, err := q.db.Exec(ctx, retireUsername, arg.Username, arg.AccountDeleted)
+	return err
+}
+
+const updateCredentials = `-- name: UpdateCredentials :exec
+UPDATE users SET password_hash = $2, recovery_hash = $3 WHERE id = $1
+`
+
+type UpdateCredentialsParams struct {
+	ID           int64
+	PasswordHash string
+	RecoveryHash []byte
+}
+
+func (q *Queries) UpdateCredentials(ctx context.Context, arg UpdateCredentialsParams) error {
+	_, err := q.db.Exec(ctx, updateCredentials, arg.ID, arg.PasswordHash, arg.RecoveryHash)
+	return err
 }

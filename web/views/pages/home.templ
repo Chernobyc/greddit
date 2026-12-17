@@ -1,15 +1,19 @@
 package pages
 
+const htmxConfig = `{"selfRequestsOnly":true,"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false}`
+
 templ layout(title, username, activeSection string) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
 			<meta charset="utf-8"/>
+			<meta name="htmx-config" content={ htmxConfig }/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ title }</title>
 			<link rel="stylesheet" href="/static/bootstrap.min.css"/>
 			<link rel="stylesheet" href="/static/greddit.css"/>
 			<script src="/static/htmx.min.js" defer></script>
+			<script src="/static/request-feedback.js" defer></script>
 		</head>
 		<body>
 			<a class="visually-hidden-focusable skip-link" href="#main">Skip to content</a>
@@ -28,7 +32,9 @@ templ layout(title, username, activeSection string) {
 								<span class="account-avatar" aria-hidden="true">u/</span>
 								<span>u/{ username }</span>
 							</a>
+							<a class="btn btn-outline-dark btn-sm" href="/account">Settings</a>
 							<form method="post" action="/logout">
+								@formToken()
 								<button type="submit" class="btn btn-outline-dark btn-sm">Sign out</button>
 							</form>
 						}
@@ -73,5 +79,9 @@ templ sectionLink(path, icon, label string, active bool) {
 }
 
 templ authorLink(username string) {
-	<a class="author-link" href={ templ.URL("/u/" + username) }>u/{ username }</a>
+	if username == "" {
+		<span class="author-link">Deleted user</span>
+	} else {
+		<a class="author-link" href={ templ.URL("/u/" + username) }>u/{ username }</a>
+	}
 }

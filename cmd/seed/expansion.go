@@ -67,11 +67,11 @@ func seedExpansion(ctx context.Context, queries *sqlc.Queries, now time.Time) er
 	communityIDs := make(map[string]int64, len(demoCommunities)+len(expansionCommunities))
 	for _, batch := range [][]demoCommunitySpec{demoCommunities, expansionCommunities} {
 		for _, data := range batch {
-			community, err := queries.GetCommunity(ctx, data.slug)
+			id, err := queries.GetDemoCommunityID(ctx, data.slug)
 			if err != nil {
 				return fmt.Errorf("load community %s: %w", data.slug, err)
 			}
-			communityIDs[data.slug] = community.ID
+			communityIDs[data.slug] = id
 		}
 	}
 
@@ -79,7 +79,7 @@ func seedExpansion(ctx context.Context, queries *sqlc.Queries, now time.Time) er
 	for index, topic := range expansionTopics {
 		postedAt := now.Add(-time.Duration(index+1) * 7 * time.Hour)
 		postID, err := queries.CreateDemoPost(ctx, sqlc.CreateDemoPostParams{
-			CommunityID: communityIDs[topic.community], AuthorID: userIDs[topic.author],
+			CommunityID: communityIDs[topic.community], AuthorID: pgtype.Int8{Int64: userIDs[topic.author], Valid: true},
 			Title: topic.title, Body: topic.body, CreatedAt: pgtype.Timestamptz{Time: postedAt, Valid: true},
 		})
 		if err != nil {
@@ -103,7 +103,7 @@ func seedExpansion(ctx context.Context, queries *sqlc.Queries, now time.Time) er
 		{leo, photoCommunity}, {leo, webCommunity},
 	}
 	for _, membership := range memberships {
-		if err := queries.Subscribe(ctx, sqlc.SubscribeParams{
+		if err := queries.CreateDemoSubscription(ctx, sqlc.CreateDemoSubscriptionParams{
 			UserID: userIDs[membership.username], CommunityID: communityIDs[membership.community],
 		}); err != nil {
 			return fmt.Errorf("add a demo subscription: %w", err)
@@ -122,7 +122,7 @@ func seedTopicVotes(ctx context.Context, queries *sqlc.Queries, postID int64, to
 		if voter == topic.author {
 			continue
 		}
-		if err := queries.SetPostVote(ctx, sqlc.SetPostVoteParams{PostID: postID, UserID: userIDs[voter], Value: value}); err != nil {
+		if err := queries.CreateDemoPostVote(ctx, sqlc.CreateDemoPostVoteParams{PostID: postID, UserID: userIDs[voter], Value: value}); err != nil {
 			return err
 		}
 		remaining--
@@ -142,13 +142,13 @@ func seedTopicDiscussion(ctx context.Context, queries *sqlc.Queries, postID int6
 
 		commentedAt := postedAt.Add(time.Duration(position+1) * time.Hour)
 		root, err := queries.CreateDemoComment(ctx, sqlc.CreateDemoCommentParams{
-			PostID: postID, AuthorID: userIDs[accounts[reader]], Body: thread.comment,
+			PostID: postID, AuthorID: pgtype.Int8{Int64: userIDs[accounts[reader]], Valid: true}, Body: thread.comment,
 			CreatedAt: pgtype.Timestamptz{Time: commentedAt, Valid: true},
 		})
 		if err != nil {
 			return err
 		}
-		if err := queries.SetCommentVote(ctx, sqlc.SetCommentVoteParams{
+		if err := queries.CreateDemoCommentVote(ctx, sqlc.CreateDemoCommentVoteParams{
 			CommentID: root, UserID: userIDs[topic.author], Value: 1,
 		}); err != nil {
 			return err
@@ -158,14 +158,14 @@ func seedTopicDiscussion(ctx context.Context, queries *sqlc.Queries, postID int6
 		}
 
 		reply, err := queries.CreateDemoComment(ctx, sqlc.CreateDemoCommentParams{
-			PostID: postID, AuthorID: userIDs[topic.author], Body: thread.reply,
+			PostID: postID, AuthorID: pgtype.Int8{Int64: userIDs[topic.author], Valid: true}, Body: thread.reply,
 			ParentID:  pgtype.Int8{Int64: root, Valid: true},
 			CreatedAt: pgtype.Timestamptz{Time: commentedAt.Add(45 * time.Minute), Valid: true},
 		})
 		if err != nil {
 			return err
 		}
-		if err := queries.SetCommentVote(ctx, sqlc.SetCommentVoteParams{
+		if err := queries.CreateDemoCommentVote(ctx, sqlc.CreateDemoCommentVoteParams{
 			CommentID: reply, UserID: userIDs[accounts[reader]], Value: 1,
 		}); err != nil {
 			return err

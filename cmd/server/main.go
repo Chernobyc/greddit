@@ -17,7 +17,7 @@ import (
 )
 
 func main() {
-	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	logger := newLogger(os.Stderr, os.Getenv("GREDDIT_SECURITY_LOG_FILE"), textLogLimit)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -30,10 +30,10 @@ func main() {
 func run(ctx context.Context, logger *slog.Logger) error {
 	cfg, err := config.Load()
 	if err != nil {
-		return err
+		return errors.New("invalid server environment configuration")
 	}
 
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := openPool(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return errors.New("invalid database configuration")
 	}
@@ -46,16 +46,12 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		return errors.New("database connection failed")
 	}
 
-	handler, err := app.NewHTTPHandler(pool, logger)
+	handler, err := app.NewHTTPHandler(pool, logger, cfg.SessionCookieSecure, cfg.TrustedProxies, cfg.CSRFSigningKey)
 	if err != nil {
-		return err
+		return errors.New("invalid HTTP security configuration")
 	}
 
-	server := &http.Server{
-		Addr:              cfg.HTTPAddr,
-		Handler:           handler,
-		ReadHeaderTimeout: 5 * time.Second,
-	}
+	server := newServer(cfg.HTTPAddr, handler)
 	errCh := make(chan error, 1)
 	go func() { errCh <- server.ListenAndServe() }()
 
@@ -71,5 +67,35 @@ func run(ctx context.Context, logger *slog.Logger) error {
 			_ = server.Close()
 		}()
 		return server.Shutdown(shutdownCtx)
+	}
+}
+
+func poolConfig(url string) (*pgxpool.Config, error) {
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	cfg.MaxConns = 12
+	cfg.MinConns = min(cfg.MinConns, cfg.MaxConns)
+	cfg.MinIdleConns = min(cfg.MinIdleConns, cfg.MaxConns)
+	return cfg, nil
+}
+
+func openPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	cfg, err := poolConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	return pgxpool.NewWithConfig(ctx, cfg)
+}
+
+func newServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr: addr, Handler: handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      20 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    32 * 1024,
 	}
 }

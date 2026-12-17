@@ -44,7 +44,7 @@ func main() {
 	if applied {
 		logger.Info("demo data applied")
 	} else {
-		logger.Info("demo data already exists")
+		logger.Info("demo loading already completed")
 	}
 }
 
@@ -57,6 +57,7 @@ func run(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	expected.User = "greddit_seed"
 	database, err := localDemoPoolConfig(cfg.DatabaseURL, expected)
 	if err != nil {
 		return false, err
@@ -81,26 +82,28 @@ func run(ctx context.Context) (bool, error) {
 	if err := queries.LockDemoSeed(ctx); err != nil {
 		return false, err
 	}
-	baseExists, err := demoBatchExists(ctx, queries, demoAccounts, demoCommunities)
+	if err := queries.LockUsernames(ctx); err != nil {
+		return false, err
+	}
+	completed, err := queries.DemoSeedCompleted(ctx)
+	if err != nil || completed {
+		return false, err
+	}
+	populated, err := queries.DemoDatabasePopulated(ctx)
 	if err != nil {
 		return false, err
 	}
-	expansionExists, err := demoBatchExists(ctx, queries, expansionAccounts, expansionCommunities)
-	if err != nil {
+	if populated.Bool {
+		return false, errors.New("demo loading requires an empty database")
+	}
+	now := time.Now()
+	if err := seedDemo(ctx, queries, now); err != nil {
 		return false, err
 	}
-	if expansionExists {
-		if !baseExists {
-			return false, errDemoConflict
-		}
-		return false, nil
+	if err := seedExpansion(ctx, queries, now); err != nil {
+		return false, err
 	}
-	if !baseExists {
-		if err := seedDemo(ctx, queries); err != nil {
-			return false, err
-		}
-	}
-	if err := seedExpansion(ctx, queries, time.Now()); err != nil {
+	if err := queries.RecordDemoSeedCompletion(ctx); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -110,12 +113,12 @@ func run(ctx context.Context) (bool, error) {
 }
 
 type demoDBSettings struct {
-	User     string `env:"POSTGRES_USER" envDefault:"greddit"`
-	Password string `env:"POSTGRES_PASSWORD" envDefault:"greddit_local"`
+	User     string `env:"-"`
+	Password string `env:"SEED_DB_PASSWORD,required,notEmpty"`
 	Database string `env:"POSTGRES_DB" envDefault:"greddit"`
 }
 
-var errDemoTarget = errors.New("DATABASE_URL must point to the local database configured by POSTGRES_USER, POSTGRES_DB, and POSTGRES_PASSWORD")
+var errDemoTarget = errors.New("DATABASE_URL must point to the local database configured for greddit_seed, POSTGRES_DB, and SEED_DB_PASSWORD")
 
 func localDemoPoolConfig(dsn string, expected demoDBSettings) (*pgxpool.Config, error) {
 	target, err := url.Parse(dsn)

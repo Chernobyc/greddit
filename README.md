@@ -35,7 +35,9 @@ Information about prompts and answers is located in directory /docs/sessions
 
 **macOS and Linux.** Start Docker Desktop, or use Docker Engine with Compose on Linux. Open a terminal in the extracted project folder containing `compose.yaml`.
 
-Run the same command on either platform. The first run downloads the Docker images and Go modules. Docker builds the app and runs the database, migrations, and demo seeder inside containers.
+Copy `.env.example` to `.env` and set four distinct database passwords.
+Run the command below on either platform. Compose provisions PostgreSQL,
+applies migrations, seeds the demo and starts the web process.
 
 ```powershell
 docker compose --profile demo up --build --wait
@@ -45,12 +47,15 @@ Open <http://localhost:18765> and sign in with either demo account.
 
 | Username | Password |
 | --- | --- |
-| `demo_alice` | `greddit-demo` |
-| `demo_bob` | `greddit-demo` |
+| `demo_alice` | `greddit-demo-local` |
+| `demo_bob` | `greddit-demo-local` |
 
 Open `/r/demo_golang` as a guest to read the Go discussion. Sign in as Bob and open `/subscriptions` to find the same post, then change a vote or reply. Open Alice's username to see her profile. The demo includes six communities and enough posts to fill two pages of the global feed. Compare the newest and top-rated posts, then open Bob’s subscriptions to see his communities.
 
-To stop the demo and keep its data, run `docker compose --profile demo down`. Run the same startup command again to resume. The demo seeder adds the expanded set to older demo databases and keeps existing content and changes. Use `docker compose --profile demo logs seed` to see the seed output.
+To stop the demo and keep its data, run `docker compose --profile demo down`.
+Run the startup command again to resume. The seed command loads fixtures
+once and leaves subsequent edits and deletions intact. Use
+`docker compose --profile demo logs seed` to see the seed result.
 
 ## Development checks
 
@@ -101,9 +106,26 @@ section in the same commit.
 
 ## Configure local ports and database credentials
 
-Compose reads `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `GREDDIT_HTTP_PORT`, and `GREDDIT_DB_PORT` from the shell or the project `.env` file. The default published ports are `18765` for Greddit and `15439` for PostgreSQL. [Compose environment variables](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)
+Set four distinct values in the ignored `.env` file or the deployment
+environment. The published ports default to 18765 for Greddit and 15439
+for PostgreSQL.
 
-PostgreSQL uses the database name and credentials when it initializes a fresh volume. To change them on an existing database, update its roles and databases directly. For host-side development, update `HTTP_ADDR` and `DATABASE_URL` in older `.env` files to match the new defaults in `.env.example` or your chosen configuration. [PostgreSQL image configuration](https://hub.docker.com/_/postgres)
+| Variable | Database login and purpose |
+| --- | --- |
+| `POSTGRES_PASSWORD` | `POSTGRES_USER` initializes the database and creates roles |
+| `MIGRATOR_DB_PASSWORD` | `greddit_migrator` owns the `greddit` schema and runs Goose |
+| `APP_DB_PASSWORD` | `greddit_app` serves HTTP requests |
+| `SEED_DB_PASSWORD` | `greddit_seed` inserts local fixtures and marks completion |
+
+`POSTGRES_DB` selects the database name. For host-side development, set
+`DATABASE_URL` to the database endpoint without embedded credentials. The
+Task commands provide credentials for their assigned role.
+
+The split-role setup starts from a fresh PostgreSQL volume. If the current
+volume holds only disposable demo data, stop the stack and remove its
+volume with `docker compose --profile demo down --volumes`. This deletes
+all data in the project's Compose database. Populate the four variables in
+`.env` and start the demo again.
 
 ## Develop locally
 
@@ -111,6 +133,7 @@ Install Go 1.26, Docker Compose, and Task v3. Ensure that the Go binary director
 
 ```sh
 task setup
+# Set the four database passwords in .env before starting PostgreSQL.
 task db:up
 task migrate
 task seed
@@ -121,7 +144,11 @@ task dev
 
 Use `task run` to run the server once, `task generate` to refresh generated files, `task build` to build `.bin/greddit`, and `task db:down` to stop PostgreSQL while keeping its data.
 
-For a containerized development stack without demo data, run `docker compose --profile app up --build --wait`. The standalone `task seed` command fills the local database in one transaction and rolls back if a demo username or community name is already in use.
+For a containerized development stack without demo data, run `docker compose --profile app up --build --wait`. Run `task seed` with the server stopped. The seed command loads an empty database in one transaction and refuses an already populated database without a completion record.
+
+For a readable security log, set up the private host directory before
+starting the Compose stack. The [security log guide](docs/operations/security-logs.md)
+covers setup, request IDs, manual monitoring and archiving.
 
 ## HTTP routes
 
@@ -144,3 +171,43 @@ Feed pages accept `page` and `sort` query parameters. `sort=new` orders by publi
 - Run `task docs` and open <http://127.0.0.1:6060/github.com/Chernobyc/greddit/internal/auth> to browse the local Go package documentation. Use `go doc -all ./internal/auth` for a terminal view.
 - Run `task docs:schema` after migrating the local Compose database. Open `docs/schema/index.html` for the PostgreSQL reference and ER diagram. Git ignores the generated report.
 
+
+### Session cookies with HTTPS
+
+The local demo uses HTTP. Set `SESSION_COOKIE_SECURE=true` when serving the
+site over HTTPS, including when a reverse proxy handles TLS. Configure the
+HTTPS frontend before enabling the setting and preserve the original host
+when forwarding requests to Greddit.
+
+### Request limits and reverse proxies
+
+Greddit tracks request limits per running server process. Sign-in and recovery
+have separate budgets of five failed attempts per submitted username and
+30 requests per source IP per 15 minutes. Registration allows five requests
+per source IP per 15 minutes. Signed-in write budgets are five community
+creations per hour, ten post writes and thirty comment writes per 15 minutes,
+and sixty vote or subscription changes per minute. A 429 response includes
+a rounded retry delay in seconds.
+
+Set `TRUSTED_PROXIES` to a comma-separated list of IP addresses or CIDRs
+when a trusted reverse proxy overwrites `X-Real-IP` with the original client
+address. Restrict backend access to the intended proxy. Direct connections
+use the socket peer by default. Configure HTTPS cookies independently.
+
+The HTTP server uses a 32 KiB header limit and 128 KiB body limit. Forms can
+enforce smaller limits. Header reads, request reads, response writes and idle
+connections have timeouts of 5, 15, 20 and 60 seconds respectively. Handlers
+have 15 seconds and database operations have up to 5 seconds within that
+budget. The server allows 12 PostgreSQL connections and four concurrent
+HTTP password operations per process.
+
+### Browser request protection
+
+Greddit requires a signed CSRF token for ordinary and HTMX form submissions.
+Reload an expired guest form before resubmitting it. The single-instance demo
+generates its signing key at startup. Set `CSRF_SIGNING_KEY` to a secret
+32-byte value encoded in standard base64 to preserve tokens across restarts
+or share signing across replicas. Keep the key outside the repository.
+
+Greddit enforces a same-origin Content Security Policy. Set HSTS at the
+HTTPS frontend when deploying the site over TLS.

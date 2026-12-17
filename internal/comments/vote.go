@@ -44,9 +44,6 @@ func (h *handler) vote(c *echo.Context) error {
 		return err
 	}
 	r := c.Request()
-	if err := r.ParseForm(); err != nil {
-		return echo.ErrBadRequest
-	}
 	value, err := strconv.ParseInt(r.PostForm.Get("value"), 10, 16)
 	if err != nil {
 		return echo.ErrBadRequest
@@ -57,7 +54,7 @@ func (h *handler) vote(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusUnprocessableEntity, "Vote must be −1, 0, or 1")
 	}
 	if err != nil {
-		return httpError(err)
+		return httpError(c, err)
 	}
 	if webhttp.IsHTMX(c) {
 		return webhttp.Render(c, http.StatusOK, pages.VoteControl(action, vote.Score, vote.ViewerVote, true))

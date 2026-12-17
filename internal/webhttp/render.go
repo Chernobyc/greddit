@@ -14,5 +14,6 @@ func Render(c *echo.Context, status int, component templ.Component) error {
 	if err := component.Render(c.Request().Context(), &body); err != nil {
 		return err
 	}
+	c.Response().Header().Add("Vary", "Cookie")
 	return c.HTMLBlob(status, body.Bytes())
 }

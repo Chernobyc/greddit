@@ -103,7 +103,7 @@ func TestDiscussionsAndProfiles(t *testing.T) {
 	}
 	expectResponse(t, send(http.MethodPost, rootURL+"/delete", nil, writer, false), http.StatusSeeOther, post+"#comments")
 	var promoted bool
-	if err := pool.QueryRow(t.Context(), "SELECT parent_id IS NULL FROM comments WHERE id = $1::text::bigint", reply).Scan(&promoted); err != nil || !promoted {
+	if err := pool.admin.QueryRow(t.Context(), "SELECT parent_id IS NULL FROM comments WHERE id = $1::text::bigint", reply).Scan(&promoted); err != nil || !promoted {
 		t.Fatalf("reply was not promoted after deleting its parent: %v", err)
 	}
 	discussion = send(http.MethodGet, post, nil, nil, false)
@@ -118,7 +118,7 @@ func TestDiscussionsAndProfiles(t *testing.T) {
 	expectResponse(t, send(http.MethodPost, replyURL+"/vote", url.Values{"value": {"1"}}, writer, false), http.StatusSeeOther, post+"#comment-"+reply)
 	expectResponse(t, send(http.MethodPost, post+"/delete", nil, writer, false), http.StatusSeeOther, "/r/golang")
 	var remainingComments, remainingVotes int64
-	if err := pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM comments), (SELECT count(*) FROM comment_votes)").Scan(&remainingComments, &remainingVotes); err != nil {
+	if err := pool.admin.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM comments), (SELECT count(*) FROM comment_votes)").Scan(&remainingComments, &remainingVotes); err != nil {
 		t.Fatal(err)
 	}
 	if remainingComments != 0 || remainingVotes != 0 {

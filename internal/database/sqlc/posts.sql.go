@@ -20,7 +20,7 @@ RETURNING id
 `
 
 type CreatePostParams struct {
-	AuthorID      int64
+	AuthorID      pgtype.Int8
 	Title         string
 	Body          string
 	CommunitySlug string
@@ -44,7 +44,7 @@ DELETE FROM posts WHERE id = $1 AND author_id = $2
 
 type DeletePostParams struct {
 	ID       int64
-	AuthorID int64
+	AuthorID pgtype.Int8
 }
 
 func (q *Queries) DeletePost(ctx context.Context, arg DeletePostParams) (int64, error) {
@@ -56,10 +56,10 @@ func (q *Queries) DeletePost(ctx context.Context, arg DeletePostParams) (int64, 
 }
 
 const getPost = `-- name: GetPost :one
-SELECT posts.id, posts.community_id, posts.author_id, posts.title, posts.body, posts.created_at, posts.updated_at, communities.slug AS community_slug, users.username AS author
+SELECT posts.id, posts.community_id, posts.author_id, posts.title, posts.body, posts.created_at, posts.updated_at, communities.slug AS community_slug, COALESCE(users.username, '')::text AS author
 FROM posts
 JOIN communities ON communities.id = posts.community_id
-JOIN users ON users.id = posts.author_id
+LEFT JOIN users ON users.id = posts.author_id
 WHERE posts.id = $1
 `
 
@@ -88,11 +88,11 @@ func (q *Queries) GetPost(ctx context.Context, id int64) (GetPostRow, error) {
 
 const listPosts = `-- name: ListPosts :many
 SELECT posts.id, posts.title, posts.created_at, communities.slug AS community_slug,
-       users.username AS author, votes.score, votes.viewer_vote,
+       COALESCE(users.username, '')::text AS author, votes.score, votes.viewer_vote,
        (SELECT count(*) FROM comments WHERE comments.post_id = posts.id) AS comment_count
 FROM posts
 JOIN communities ON communities.id = posts.community_id
-JOIN users ON users.id = posts.author_id
+LEFT JOIN users ON users.id = posts.author_id
 CROSS JOIN LATERAL (
     SELECT COALESCE(SUM(post_votes.value), 0)::bigint AS score,
            COALESCE(MAX(post_votes.value) FILTER (WHERE post_votes.user_id = $1), 0)::smallint AS viewer_vote
@@ -175,7 +175,7 @@ WHERE id = $1 AND author_id = $2
 
 type UpdatePostParams struct {
 	ID       int64
-	AuthorID int64
+	AuthorID pgtype.Int8
 	Title    string
 	Body     string
 }

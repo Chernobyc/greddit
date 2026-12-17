@@ -1,4 +1,4 @@
-// Package auth handles account registration, password verification, and server-side sessions.
+// Package auth handles account credentials and server-side sessions.
 package auth
 
 import (
@@ -8,19 +8,17 @@ import (
 	"encoding/base64"
 	"errors"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"golang.org/x/crypto/bcrypt"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Chernobyc/greddit/internal/database"
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
 	"github.com/Chernobyc/greddit/internal/users"
 )
 
 const (
-	minPasswordChars = 8
-	maxPasswordBytes = 72
 	sessionTokenSize = 32
 	sessionTTL       = 7 * 24 * time.Hour
 )
@@ -32,90 +30,95 @@ var (
 	errCredentials    = errors.New("invalid credentials")
 )
 
-// User identifies a signed-in account using only its public fields.
 type User struct {
 	ID       int64
 	Username string
 }
 
-// Service implements account and session operations backed by PostgreSQL.
 type Service struct {
+	pool      *pgxpool.Pool
 	queries   *sqlc.Queries
-	dummyHash []byte
+	dummyHash string
 }
 
-// NewService prepares the account service and its fallback password hash.
-func NewService(queries *sqlc.Queries) (*Service, error) {
-	// Use a bcrypt comparison even when the username has no matching user.
-	hash, err := bcrypt.GenerateFromPassword([]byte("unused password"), bcrypt.DefaultCost)
-	if err != nil {
-		return nil, err
-	}
-	return &Service{queries: queries, dummyHash: hash}, nil
+func NewService(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, queries: sqlc.New(database.WithTimeout(pool)), dummyHash: HashPassword("unused fallback password")}
 }
 
-// Register validates the username and password and stores a bcrypt hash.
-func (s *Service) Register(ctx context.Context, username, password string) error {
+func (s *Service) transact(ctx context.Context, run func(context.Context, *sqlc.Queries) error) error {
+	ctx, cancel := context.WithTimeout(ctx, database.OperationTimeout)
+	defer cancel()
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		return run(ctx, s.queries.WithTx(tx))
+	})
+}
+
+func (s *Service) Register(ctx context.Context, username, password string) (string, error) {
 	if !users.ValidUsername(username) {
-		return errUsernameFormat
+		return "", errUsernameFormat
 	}
-	if len(password) > maxPasswordBytes || utf8.RuneCountInString(password) < minPasswordChars {
-		return errPasswordLength
+	if !validPassword(password) {
+		return "", errPasswordLength
 	}
-
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
+	code, digest := NewRecoveryCode()
+	hash := HashPassword(password)
+	err := s.transact(ctx, func(ctx context.Context, q *sqlc.Queries) error {
+		if err := q.LockUsernames(ctx); err != nil {
+			return err
+		}
+		rows, err := q.CreateUser(ctx, sqlc.CreateUserParams{Username: username, PasswordHash: hash, RecoveryHash: digest})
+		if err == nil && rows == 0 {
+			return errUsernameTaken
+		}
 		return err
+	})
+	return code, err
+}
+
+func (s *Service) Login(ctx context.Context, username, password, previousToken string) (string, time.Time, int64, error) {
+	if !users.ValidUsername(username) || !validPassword(password) {
+		return "", time.Time{}, 0, errCredentials
 	}
-	rows, err := s.queries.CreateUser(ctx, sqlc.CreateUserParams{
-		Username:     username,
-		PasswordHash: string(hash),
+	user, err := s.queries.GetUserByUsername(ctx, username)
+	if errors.Is(err, pgx.ErrNoRows) {
+		_ = VerifyPassword(s.dummyHash, password)
+		return "", time.Time{}, 0, errCredentials
+	}
+	if err != nil {
+		return "", time.Time{}, 0, err
+	}
+	if !VerifyPassword(user.PasswordHash, password) {
+		return "", time.Time{}, 0, errCredentials
+	}
+	var token string
+	var expires time.Time
+	err = s.transact(ctx, func(ctx context.Context, q *sqlc.Queries) error {
+		current, err := lockAccount(ctx, q, user.ID)
+		if err != nil {
+			return err
+		}
+		if current.PasswordHash != user.PasswordHash || current.Username != username {
+			return errCredentials
+		}
+		token, expires, err = createSession(ctx, q, user.ID, previousToken)
+		return err
 	})
 	if err != nil {
-		return err
+		return "", time.Time{}, 0, err
 	}
-	if rows == 0 {
-		return errUsernameTaken
-	}
-	return nil
+	return token, expires, user.ID, nil
 }
 
-// Login verifies credentials and returns a fresh session token and expiry.
-// If previousToken identifies an existing session, login revokes it atomically.
-func (s *Service) Login(ctx context.Context, username, password, previousToken string) (string, time.Time, error) {
-	if !users.ValidUsername(username) || len(password) > maxPasswordBytes {
-		return "", time.Time{}, errCredentials
-	}
-
-	user, err := s.queries.GetUserByUsername(ctx, username)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		_ = bcrypt.CompareHashAndPassword(s.dummyHash, []byte(password))
-		return "", time.Time{}, errCredentials
-	case err != nil:
-		return "", time.Time{}, err
-	}
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
-		return "", time.Time{}, errCredentials
-	}
-
-	var rawToken [sessionTokenSize]byte
-	rand.Read(rawToken[:])
-	hash := sha256.Sum256(rawToken[:])
+func createSession(ctx context.Context, q *sqlc.Queries, userID int64, previousToken string) (string, time.Time, error) {
+	token, digest := newToken()
 	expires := time.Now().Add(sessionTTL)
-	if err := s.queries.CreateSession(ctx, sqlc.CreateSessionParams{
-		TokenHash:         hash[:],
-		UserID:            user.ID,
-		ExpiresAt:         pgtype.Timestamptz{Time: expires, Valid: true},
-		PreviousTokenHash: sessionHash(previousToken),
-	}); err != nil {
-		return "", time.Time{}, err
-	}
-	return base64.RawURLEncoding.EncodeToString(rawToken[:]), expires, nil
+	err := q.CreateSession(ctx, sqlc.CreateSessionParams{
+		TokenHash: digest, UserID: userID, PreviousTokenHash: sessionHash(previousToken),
+		ExpiresAt: pgtype.Timestamptz{Time: expires, Valid: true},
+	})
+	return token, expires, err
 }
 
-// SessionUser resolves an active token. A missing, invalid, or expired token
-// returns the zero User and a nil error.
 func (s *Service) SessionUser(ctx context.Context, token string) (User, error) {
 	hash := sessionHash(token)
 	if hash == nil {
@@ -128,14 +131,25 @@ func (s *Service) SessionUser(ctx context.Context, token string) (User, error) {
 	return User{ID: row.ID, Username: row.Username}, err
 }
 
-// Logout revokes the session identified by token. It is safe to call again
-// after the session has already been revoked.
 func (s *Service) Logout(ctx context.Context, token string) error {
 	hash := sessionHash(token)
 	if hash == nil {
 		return nil
 	}
 	return s.queries.DeleteSession(ctx, hash)
+}
+
+func (s *Service) LogoutAll(ctx context.Context, userID int64, token string) error {
+	return s.withAccount(ctx, userID, token, false, func(ctx context.Context, q *sqlc.Queries, _ sqlc.LockAccountRow) error {
+		return q.DeleteUserSessions(ctx, userID)
+	})
+}
+
+func newToken() (string, []byte) {
+	var raw [sessionTokenSize]byte
+	rand.Read(raw[:])
+	hash := sha256.Sum256(raw[:])
+	return base64.RawURLEncoding.EncodeToString(raw[:]), hash[:]
 }
 
 func sessionHash(token string) []byte {
@@ -148,4 +162,9 @@ func sessionHash(token string) []byte {
 	}
 	hash := sha256.Sum256(raw)
 	return hash[:]
+}
+
+// NewRecoveryCode creates an independent, single-use account recovery secret.
+func NewRecoveryCode() (string, []byte) {
+	return newToken()
 }
