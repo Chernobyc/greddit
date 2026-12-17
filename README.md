@@ -146,6 +146,10 @@ Use `task run` to run the server once, `task generate` to refresh generated file
 
 For a containerized development stack without demo data, run `docker compose --profile app up --build --wait`. Run `task seed` with the server stopped. The seed command loads an empty database in one transaction and refuses an already populated database without a completion record.
 
+For a readable security log, set up the private host directory before
+starting the Compose stack. The [security log guide](docs/operations/security-logs.md)
+covers setup, request IDs, manual monitoring and archiving.
+
 ## HTTP routes
 
 | Method | Path | Access |

@@ -72,6 +72,7 @@ services:
     image: ${COMPOSE_PROJECT_NAME:-greddit}-app
     pull_policy: never
     profiles: [app, demo]
+    user: "${GREDDIT_APP_UID:-65534}:${GREDDIT_APP_GID:-65534}"
     environment:
       PGUSER: greddit_app
       PGPASSWORD: *app-db-password
@@ -81,6 +82,14 @@ services:
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       HTTP_ADDR: ":8080"
       DATABASE_URL: *postgres-url
+      GREDDIT_SECURITY_LOG_FILE: /var/log/greddit/security.log
+    volumes:
+      - ./tmp/security-logs:/var/log/greddit
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports:
       - "127.0.0.1:${GREDDIT_HTTP_PORT:-18765}:8080"
     depends_on:
