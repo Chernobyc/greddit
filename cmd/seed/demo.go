@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/Chernobyc/greddit/internal/auth"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/crypto/bcrypt"
@@ -13,7 +14,7 @@ import (
 )
 
 const (
-	demoPassword     = "greddit-demo"
+	demoPassword     = "greddit-demo-local" //nolint:gosec // Public credential for local demo accounts.
 	alice            = "demo_alice"
 	bob              = "demo_bob"
 	goCommunity      = "demo_golang"
@@ -45,7 +46,7 @@ func demoBatchExists(ctx context.Context, queries *sqlc.Queries, accounts []stri
 		if err != nil {
 			return false, fmt.Errorf("check demo account: %w", err)
 		}
-		if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(demoPassword)); err != nil {
+		if !auth.VerifyPassword(user.PasswordHash, demoPassword) {
 			return false, errDemoConflict
 		}
 		accountsFound++

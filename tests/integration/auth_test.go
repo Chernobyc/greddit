@@ -28,13 +28,13 @@ func TestAccountLifecycle(t *testing.T) {
 	pool := startDatabase(t)
 	send := testBrowser(t, pool)
 
-	credentials := url.Values{"username": {"alice"}, "password": {"test password"}}
+	credentials := url.Values{"username": {"alice"}, "password": {"test password phrase"}}
 	expectResponse(t, send(http.MethodGet, "/register", nil, nil, false), http.StatusOK, "")
 	expectResponse(t, send(http.MethodGet, "/login", nil, nil, false), http.StatusOK, "")
 	expectResponse(t, send(http.MethodPost, "/register", credentials, nil, false), http.StatusSeeOther, "/login")
 	expectResponse(t, send(http.MethodPost, "/register", credentials, nil, false), http.StatusUnprocessableEntity, "")
 
-	longPassword := strings.Repeat("é", 37)
+	longPassword := strings.Repeat("é", 129)
 	invalid := url.Values{"username": {"another_user"}, "password": {longPassword}}
 	invalidRegistration := send(http.MethodPost, "/register", invalid, nil, false)
 	expectResponse(t, invalidRegistration, http.StatusUnprocessableEntity, "")
@@ -116,7 +116,7 @@ func testBrowser(t *testing.T, pool *pgxpool.Pool) browser {
 
 func signInUser(t *testing.T, send browser, username string) *http.Cookie {
 	t.Helper()
-	form := url.Values{"username": {username}, "password": {"test password"}}
+	form := url.Values{"username": {username}, "password": {"test password phrase"}}
 	expectResponse(t, send(http.MethodPost, "/register", form, nil, false), http.StatusSeeOther, "/login")
 	response := send(http.MethodPost, "/login", form, nil, false)
 	expectResponse(t, response, http.StatusSeeOther, "/")

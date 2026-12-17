@@ -8,19 +8,15 @@ import (
 	"encoding/base64"
 	"errors"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
 	"github.com/Chernobyc/greddit/internal/users"
 )
 
 const (
-	minPasswordChars = 8
-	maxPasswordBytes = 72
 	sessionTokenSize = 32
 	sessionTTL       = 7 * 24 * time.Hour
 )
@@ -41,35 +37,29 @@ type User struct {
 // Service implements account and session operations backed by PostgreSQL.
 type Service struct {
 	queries   *sqlc.Queries
-	dummyHash []byte
+	dummyHash string
 }
 
 // NewService prepares the account service and its fallback password hash.
 func NewService(queries *sqlc.Queries) (*Service, error) {
-	// Use a bcrypt comparison even when the username has no matching user.
-	hash, err := bcrypt.GenerateFromPassword([]byte("unused password"), bcrypt.DefaultCost)
-	if err != nil {
-		return nil, err
-	}
+	// Use an Argon2id comparison even when the username has no matching user.
+	hash := HashPassword("unused fallback password")
 	return &Service{queries: queries, dummyHash: hash}, nil
 }
 
-// Register validates the username and password and stores a bcrypt hash.
+// Register validates the username and password and stores an Argon2id hash.
 func (s *Service) Register(ctx context.Context, username, password string) error {
 	if !users.ValidUsername(username) {
 		return errUsernameFormat
 	}
-	if len(password) > maxPasswordBytes || utf8.RuneCountInString(password) < minPasswordChars {
+	if !validPassword(password) {
 		return errPasswordLength
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return err
-	}
+	hash := HashPassword(password)
 	rows, err := s.queries.CreateUser(ctx, sqlc.CreateUserParams{
 		Username:     username,
-		PasswordHash: string(hash),
+		PasswordHash: hash,
 	})
 	if err != nil {
 		return err
@@ -83,19 +73,19 @@ func (s *Service) Register(ctx context.Context, username, password string) error
 // Login verifies credentials and returns a fresh session token and expiry.
 // If previousToken identifies an existing session, login revokes it atomically.
 func (s *Service) Login(ctx context.Context, username, password, previousToken string) (string, time.Time, error) {
-	if !users.ValidUsername(username) || len(password) > maxPasswordBytes {
+	if !users.ValidUsername(username) || !validPassword(password) {
 		return "", time.Time{}, errCredentials
 	}
 
 	user, err := s.queries.GetUserByUsername(ctx, username)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		_ = bcrypt.CompareHashAndPassword(s.dummyHash, []byte(password))
+		_ = VerifyPassword(s.dummyHash, password)
 		return "", time.Time{}, errCredentials
 	case err != nil:
 		return "", time.Time{}, err
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
+	if !VerifyPassword(user.PasswordHash, password) {
 		return "", time.Time{}, errCredentials
 	}
 
