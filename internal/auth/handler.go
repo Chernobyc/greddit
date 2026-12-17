@@ -19,12 +19,13 @@ const (
 
 // Handler serves the account forms and manages the browser's session cookie.
 type Handler struct {
-	service *Service
+	service      *Service
+	secureCookie bool
 }
 
 // NewHandler connects the account forms to the account service.
-func NewHandler(service *Service) *Handler {
-	return &Handler{service: service}
+func NewHandler(service *Service, secureCookie bool) *Handler {
+	return &Handler{service: service, secureCookie: secureCookie}
 }
 
 // RegisterRoutes adds the registration, login, and logout endpoints to Echo.
@@ -145,12 +146,12 @@ func sessionToken(c *echo.Context) string {
 func (h *Handler) newSessionCookie(token string, maxAge int) *http.Cookie {
 	return &http.Cookie{ //nolint:gosec // The local demo uses HTTP.
 		Name: sessionCookie, Value: token, Path: "/",
-		MaxAge: maxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		MaxAge: maxAge, Secure: h.secureCookie, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	}
 }
 
 func (h *Handler) setSessionCookie(c *echo.Context, token string, expires time.Time) {
-	cookie := h.newSessionCookie(token, int(sessionTTL.Seconds())) //nolint:gosec // The local demo uses HTTP.
+	cookie := h.newSessionCookie(token, int(sessionTTL.Seconds())) //nolint:gosec // Secure follows the configured transport profile.
 	cookie.Expires = expires
 	c.SetCookie(cookie)
 }

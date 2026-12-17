@@ -144,5 +144,13 @@ Feed pages accept `page` and `sort` query parameters. `sort=new` orders by publi
 - Run `task docs` and open <http://127.0.0.1:6060/github.com/Chernobyc/greddit/internal/auth> to browse the local Go package documentation. Use `go doc -all ./internal/auth` for a terminal view.
 - Run `task docs:schema` after migrating the local Compose database. Open `docs/schema/index.html` for the PostgreSQL reference and ER diagram. Git ignores the generated report.
 
+
+### Session cookies with HTTPS
+
+The local demo uses HTTP. Set `SESSION_COOKIE_SECURE=true` when serving the
+site over HTTPS, including when a reverse proxy handles TLS. Configure the
+HTTPS frontend before enabling the setting and preserve the original host
+when forwarding requests to Greddit.
+
 Existing demo databases with bcrypt credentials need to be recreated for
 the Argon2id demo accounts. Back up any data you want to keep first.

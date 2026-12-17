@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -87,7 +88,7 @@ type browser func(method, path string, form url.Values, cookie *http.Cookie, cro
 
 func testBrowser(t *testing.T, pool *pgxpool.Pool) browser {
 	t.Helper()
-	handler, err := app.NewHTTPHandler(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler, err := app.NewHTTPHandler(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,6 +291,53 @@ func displayedRecoveryCode(t *testing.T, response *httptest.ResponseRecorder) st
 		t.Fatal("expected a non-cacheable recovery code page")
 	}
 	return code
+}
+
+func TestSecureSessionCookies(t *testing.T) {
+	pool := startDatabase(t)
+	signInUser(t, testBrowser(t, pool), "tls_user")
+	handler, err := app.NewHTTPHandler(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewTLSServer(handler)
+	defer server.Close()
+	client := server.Client()
+	client.Jar, err = cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
+	assertCookie := func(path string, values url.Values, expired bool) {
+		t.Helper()
+		response, err := client.PostForm(server.URL+path, values)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusSeeOther || response.Header.Get("Location") != "/" {
+			t.Fatalf("unexpected %s response: %s", path, response.Status)
+		}
+		cookies := response.Cookies()
+		if len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly ||
+			cookies[0].SameSite != http.SameSiteLaxMode || (cookies[0].MaxAge < 0) != expired {
+			t.Fatalf("incorrect session cookie policy for %s", path)
+		}
+	}
+	values := url.Values{"username": {"tls_user"}, "password": {"test password phrase"}}
+	assertCookie("/login", values, false)
+	assertCookie("/login", values, false)
+	assertCookie("/logout", nil, true)
+
+	request := httptest.NewRequest(http.MethodPost, "http://greddit/login", strings.NewReader(values.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("X-Forwarded-Proto", "http")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	expectResponse(t, response, http.StatusSeeOther, "/")
+	if !responseCookie(t, response).Secure {
+		t.Fatal("upstream request downgraded cookie")
+	}
 }
 
 func TestSessionIdleDeadline(t *testing.T) {

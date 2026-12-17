@@ -18,9 +18,9 @@ import (
 )
 
 // NewHTTPHandler builds the handler used by the server and integration tests.
-func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger) (http.Handler, error) {
+func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger, secureCookie bool) (http.Handler, error) {
 	queries := sqlc.New(pool)
-	accounts := auth.NewHandler(auth.NewService(pool))
+	accounts := auth.NewHandler(auth.NewService(pool), secureCookie)
 	e := echo.New()
 	e.Logger = logger
 	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
