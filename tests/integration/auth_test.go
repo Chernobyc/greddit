@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"bytes"
 	"io"
 	"log/slog"
 	"net/http"
@@ -78,7 +79,11 @@ type browser func(method, path string, form url.Values, cookie *http.Cookie, cro
 
 func testBrowser(t *testing.T, db *testDatabase) browser {
 	t.Helper()
-	handler := testHandler(t, db, false)
+	return browserFor(t, testHandler(t, db, false))
+}
+
+func browserFor(t *testing.T, handler http.Handler) browser {
+	t.Helper()
 	return func(method, path string, form url.Values, cookie *http.Cookie, crossSite bool, headers ...http.Header) *httptest.ResponseRecorder {
 		t.Helper()
 		var guestCookie *http.Cookie
@@ -93,11 +98,29 @@ func testBrowser(t *testing.T, db *testDatabase) browser {
 
 func testHandler(t *testing.T, db *testDatabase, secure bool) http.Handler {
 	t.Helper()
-	handler, err := app.NewHTTPHandler(db.Pool, slog.New(slog.NewTextHandler(io.Discard, nil)), secure, nil, "")
+	return testHandlerWithLogs(t, db, secure, io.Discard)
+}
+
+func testHandlerWithLogs(t *testing.T, db *testDatabase, secure bool, output io.Writer) http.Handler {
+	t.Helper()
+	handler, err := app.NewHTTPHandler(db.Pool, slog.New(slog.NewJSONHandler(output, nil)), secure, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	return handler
+}
+
+func expectEvent(t *testing.T, logs string, response *httptest.ResponseRecorder, event, outcome string) {
+	t.Helper()
+	id := response.Header().Get("X-Request-ID")
+	for line := range strings.SplitSeq(logs, "\n") {
+		if id != "" && strings.Contains(line, `"request_id":"`+id+`"`) &&
+			strings.Contains(line, `"event":"`+event+`"`) &&
+			strings.Contains(line, `"outcome":"`+outcome+`"`) {
+			return
+		}
+	}
+	t.Fatalf("no %s event with outcome %s for request %q", event, outcome, id)
 }
 
 func rawWebRequest(handler http.Handler, method, path string, form url.Values, session, guest *http.Cookie, crossSite bool, headers ...http.Header) *httptest.ResponseRecorder {
@@ -182,13 +205,15 @@ func responseCookie(t *testing.T, response *httptest.ResponseRecorder) *http.Coo
 
 func TestAccountChanges(t *testing.T) {
 	pool := startDatabase(t)
-	send := testBrowser(t, pool)
+	var logs bytes.Buffer
+	send := browserFor(t, testHandlerWithLogs(t, pool, false, &logs))
 	const password = "test password phrase"
 	const first = "first_demo_user"
 	const second = "second_demo_user"
 	form := url.Values{"username": {first}, "password": {password}}
 	registration := send(http.MethodPost, "/register", form, nil, false)
 	expectResponse(t, registration, http.StatusOK, "")
+	expectEvent(t, logs.String(), registration, "registration", "success")
 	code := displayedRecoveryCode(t, registration)
 	if len(registration.Result().Cookies()) != 0 {
 		t.Fatal("registration issued a session cookie")
@@ -198,6 +223,7 @@ func TestAccountChanges(t *testing.T) {
 		t.Helper()
 		response := send(http.MethodPost, "/login", url.Values{"username": {username}, "password": {password}}, nil, false)
 		expectResponse(t, response, http.StatusSeeOther, "/")
+		expectEvent(t, logs.String(), response, "login", "success")
 		return responseCookie(t, response)
 	}
 	firstCookie, otherCookie := login(first, password), login(first, password)
@@ -216,6 +242,7 @@ func TestAccountChanges(t *testing.T) {
 	change.Set("current_password", password)
 	update := send(http.MethodPost, "/account/password", change, firstCookie, false)
 	expectResponse(t, update, http.StatusSeeOther, "/account")
+	expectEvent(t, logs.String(), update, "password_change", "success")
 	for _, cookie := range []*http.Cookie{firstCookie, otherCookie} {
 		expectResponse(t, send(http.MethodGet, "/account", nil, cookie, false), http.StatusSeeOther, "/login")
 	}
@@ -250,6 +277,8 @@ func TestAccountChanges(t *testing.T) {
 	}
 	expectResponse(t, success, http.StatusOK, "")
 	expectResponse(t, rejected, http.StatusUnprocessableEntity, "")
+	expectEvent(t, logs.String(), success, "account_recovery", "success")
+	expectEvent(t, logs.String(), rejected, "account_recovery", "denied")
 	newCode := displayedRecoveryCode(t, success)
 	if newCode == code {
 		t.Fatal("recovery code was not rotated")
@@ -265,7 +294,9 @@ func TestAccountChanges(t *testing.T) {
 	deletion.Set("current_password", "incorrect password")
 	expectResponse(t, send(http.MethodPost, "/account/delete", deletion, firstCookie, false), http.StatusUnprocessableEntity, "")
 	deletion.Set("current_password", password)
-	expectResponse(t, send(http.MethodPost, "/account/delete", deletion, firstCookie, false), http.StatusSeeOther, "/")
+	deleted := send(http.MethodPost, "/account/delete", deletion, firstCookie, false)
+	expectResponse(t, deleted, http.StatusSeeOther, "/")
+	expectEvent(t, logs.String(), deleted, "account_delete", "success")
 	expectResponse(t, send(http.MethodPost, "/register", url.Values{"username": {second}, "password": {password}}, nil, false), http.StatusUnprocessableEntity, "")
 	expectResponse(t, send(http.MethodGet, "/account", nil, firstCookie, false), http.StatusSeeOther, "/login")
 	profile := send(http.MethodGet, "/u/"+second, nil, nil, false)
@@ -283,6 +314,11 @@ func TestAccountChanges(t *testing.T) {
 	reset.Set("code", newCode)
 	expectResponse(t, send(http.MethodPost, "/recover", reset, nil, false), http.StatusUnprocessableEntity, "")
 	expectResponse(t, send(http.MethodGet, "/r/lifecycle", nil, nil, false), http.StatusOK, "")
+	for _, private := range []string{first, second, password, changed, code, newCode, firstCookie.Value} {
+		if strings.Contains(logs.String(), private) {
+			t.Fatal("account data appeared in logs")
+		}
+	}
 }
 
 func displayedRecoveryCode(t *testing.T, response *httptest.ResponseRecorder) string {

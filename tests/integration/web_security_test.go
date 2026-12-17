@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"bytes"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,7 +12,8 @@ import (
 )
 
 func TestCSRFOnMutatingRoutes(t *testing.T) {
-	handler := testHandler(t, startDatabase(t), false)
+	var logs bytes.Buffer
+	handler := testHandlerWithLogs(t, startDatabase(t), false, &logs)
 	raw := func(method, path string, fields url.Values, session, guest *http.Cookie) *httptest.ResponseRecorder {
 		return rawWebRequest(handler, method, path, fields, session, guest, false)
 	}
@@ -26,7 +28,9 @@ func TestCSRFOnMutatingRoutes(t *testing.T) {
 	for _, path := range []string{"/register", "/login", "/recover"} {
 		expectResponse(t, raw(http.MethodPost, path, nil, nil, guestCookie), http.StatusForbidden, "")
 	}
-	expectResponse(t, raw(http.MethodPost, "/register", withCSRF(form, token+"x"), nil, guestCookie), http.StatusForbidden, "")
+	invalid := raw(http.MethodPost, "/register", withCSRF(form, token+"x"), nil, guestCookie)
+	expectResponse(t, invalid, http.StatusForbidden, "")
+	expectEvent(t, logs.String(), invalid, "csrf", "denied")
 	anotherGuest := raw(http.MethodGet, "/register", nil, nil, nil)
 	expectResponse(t, raw(http.MethodPost, "/register", withCSRF(form, token), nil, guestCSRFCookie(anotherGuest.Result())), http.StatusForbidden, "")
 	expectResponse(t, raw(http.MethodPost, "/register", withCSRF(form, token), nil, guestCookie), http.StatusOK, "")

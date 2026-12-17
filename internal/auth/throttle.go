@@ -8,6 +8,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/Chernobyc/greddit/internal/abuse"
+	"github.com/Chernobyc/greddit/internal/securitylog"
 	"github.com/Chernobyc/greddit/internal/users"
 	"github.com/Chernobyc/greddit/internal/webhttp"
 )
@@ -16,6 +17,9 @@ type credentialLimits struct {
 	source  *abuse.Limiter
 	account *abuse.Limiter
 }
+
+// ErrPasswordCapacity is a temporary capacity rejection with a safe message.
+var ErrPasswordCapacity = echo.NewHTTPError(http.StatusServiceUnavailable, "Password processing is busy. Try again shortly.")
 
 func newCredentialLimits() credentialLimits {
 	return credentialLimits{
@@ -83,6 +87,7 @@ func (h *Handler) passwordSlot(c *echo.Context) (func(), error) {
 	case h.passwordWork <- struct{}{}:
 		return func() { <-h.passwordWork }, nil
 	default:
-		return nil, echo.NewHTTPError(http.StatusServiceUnavailable, "Password processing is busy. Try again shortly.")
+		securitylog.Event(c, "rate_limit", "denied", "password_capacity", CurrentUser(c).ID)
+		return nil, ErrPasswordCapacity
 	}
 }

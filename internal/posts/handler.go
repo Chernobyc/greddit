@@ -13,6 +13,7 @@ import (
 	"github.com/Chernobyc/greddit/internal/comments"
 	"github.com/Chernobyc/greddit/internal/communities"
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
+	"github.com/Chernobyc/greddit/internal/securitylog"
 	"github.com/Chernobyc/greddit/internal/users"
 	"github.com/Chernobyc/greddit/internal/webhttp"
 	"github.com/Chernobyc/greddit/web/views/pages"
@@ -84,7 +85,7 @@ func (h *handler) feed(c *echo.Context) error {
 		}
 		community, err := h.communities.Get(ctx, slug)
 		if err != nil {
-			return httpError(err)
+			return httpError(c, err)
 		}
 		filter.CommunityID = community.ID
 		data.Heading = "r/" + community.Slug
@@ -109,7 +110,7 @@ func (h *handler) feed(c *echo.Context) error {
 			return webhttp.Render(c, http.StatusNotFound, pages.DeletedProfile(user.Username))
 		}
 		if err != nil {
-			return httpError(err)
+			return httpError(c, err)
 		}
 		filter.AuthorID = author.ID
 		data.Heading, data.Path = "u/"+author.Username, "/u/"+author.Username
@@ -137,7 +138,7 @@ func (h *handler) newPost(c *echo.Context) error {
 	}
 	community, err := h.communities.Get(c.Request().Context(), slug)
 	if err != nil {
-		return httpError(err)
+		return httpError(c, err)
 	}
 	return webhttp.Render(c, http.StatusOK, pages.PostEditor(auth.CurrentUser(c).Username, pages.PostForm{
 		Community: community.Slug,
@@ -152,7 +153,7 @@ func (h *handler) createPost(c *echo.Context) error {
 	}
 	community, err := h.communities.Get(ctx, slug)
 	if err != nil {
-		return httpError(err)
+		return httpError(c, err)
 	}
 	form := pages.PostForm{Community: community.Slug}
 	readPostForm(c, &form)
@@ -171,12 +172,12 @@ func (h *handler) showPost(c *echo.Context) error {
 	}
 	row, err := h.posts.Get(c.Request().Context(), id)
 	if err != nil {
-		return httpError(err)
+		return httpError(c, err)
 	}
 	user := auth.CurrentUser(c)
 	vote, err := h.posts.GetVote(c.Request().Context(), id, user.ID)
 	if err != nil {
-		return httpError(err)
+		return httpError(c, err)
 	}
 	threads, err := h.comments.List(c.Request().Context(), id, user.ID)
 	if err != nil {
@@ -241,7 +242,7 @@ func (h *handler) deletePost(c *echo.Context) error {
 		return err
 	}
 	if err := h.posts.Delete(c.Request().Context(), form.ID, auth.CurrentUser(c).ID); err != nil {
-		return httpError(err)
+		return httpError(c, err)
 	}
 	return c.Redirect(http.StatusSeeOther, "/r/"+form.Community)
 }
@@ -253,7 +254,7 @@ func (h *handler) editablePost(c *echo.Context) (pages.PostForm, error) {
 	}
 	row, err := h.posts.GetForAuthor(c.Request().Context(), id, auth.CurrentUser(c).ID)
 	if err != nil {
-		return pages.PostForm{}, httpError(err)
+		return pages.PostForm{}, httpError(c, err)
 	}
 	return pages.PostForm{ID: id, Community: row.CommunitySlug, Title: row.Post.Title, Body: row.Post.Body}, nil
 }
@@ -270,7 +271,7 @@ func postFormError(c *echo.Context, username string, form pages.PostForm, err er
 	case errors.Is(err, errBody):
 		form.BodyError = "Enter post text between 1 and 10,000 characters."
 	default:
-		return httpError(err)
+		return httpError(c, err)
 	}
 	return webhttp.Render(c, http.StatusUnprocessableEntity, pages.PostEditor(username, form))
 }
@@ -287,11 +288,12 @@ func postPath(id int64) string {
 	return "/posts/" + strconv.FormatInt(id, 10)
 }
 
-func httpError(err error) error {
+func httpError(c *echo.Context, err error) error {
 	switch {
 	case errors.Is(err, errAuthorNotFound), errors.Is(err, errPostNotFound), errors.Is(err, errCommunityNotFound), errors.Is(err, communities.ErrNotFound):
 		return echo.ErrNotFound
 	case errors.Is(err, errNotAuthor):
+		securitylog.Event(c, "authorization", "denied", "author_required", 0)
 		return echo.ErrForbidden
 	default:
 		return err

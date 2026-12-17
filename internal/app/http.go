@@ -17,6 +17,7 @@ import (
 	"github.com/Chernobyc/greddit/internal/database"
 	"github.com/Chernobyc/greddit/internal/database/sqlc"
 	"github.com/Chernobyc/greddit/internal/posts"
+	"github.com/Chernobyc/greddit/internal/securitylog"
 	"github.com/Chernobyc/greddit/internal/webhttp"
 	"github.com/Chernobyc/greddit/web/static"
 )
@@ -35,19 +36,20 @@ func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger, secureCookie bool, 
 	accounts := auth.NewHandler(auth.NewService(pool), secureCookie, peers)
 	e := echo.New()
 	e.Logger = logger
+	e.HTTPErrorHandler = httpErrorHandler(logger)
 	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
-		LogMethod:    true,
-		LogRoutePath: true,
-		LogStatus:    true,
-		LogLatency:   true,
-		HandleError:  true,
-		LogValuesFunc: func(_ *echo.Context, values middleware.RequestLoggerValues) error {
-			logger.Info("request", "method", values.Method, "route", values.RoutePath,
+		LogStatus:   true,
+		LogLatency:  true,
+		HandleError: true,
+		LogValuesFunc: func(c *echo.Context, values middleware.RequestLoggerValues) error {
+			r := c.Request()
+			logger.InfoContext(r.Context(), "request", "request_id", securitylog.RequestID(r.Context()),
+				"method", securitylog.Method(r), "route", c.RouteInfo().Path,
 				"status", values.Status, "duration", values.Latency)
 			return nil
 		},
 	}))
-	e.Use(middleware.Recover(), requestDeadline(handlerTimeout), requestBodyLimit)
+	e.Use(recoverHandler, requestDeadline(handlerTimeout), requestBodyLimit)
 	e.Use(accounts.LoadUser, csrf.Middleware(auth.SessionBinding))
 	accounts.RegisterRoutes(e)
 	communityService := communities.NewService(queries)
@@ -60,5 +62,10 @@ func NewHTTPHandler(pool *pgxpool.Pool, logger *slog.Logger, secureCookie bool, 
 	comments.RegisterRoutes(e, commentService, auth.LimitAccount(abuse.New(30, 15*time.Minute)), interactions)
 	e.StaticFS("/static", static.Files)
 
-	return webhttp.SecurityHeaders(http.NewCrossOriginProtection().Handler(e)), nil
+	origin := http.NewCrossOriginProtection()
+	origin.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		securitylog.CrossOriginDenied(r)
+		http.Error(w, "Cross-origin request denied.", http.StatusForbidden)
+	}))
+	return webhttp.SecurityHeaders(securitylog.WithRequest(logger, origin.Handler(e))), nil
 }

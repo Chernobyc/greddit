@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+
+	"github.com/Chernobyc/greddit/internal/securitylog"
 )
 
 // ProxyTrust identifies the socket peers authorized to set X-Real-IP.
@@ -58,6 +60,7 @@ func (peers ProxyTrust) SourceIP(r *http.Request) string {
 
 // TooManyRequests communicates the retry delay without disclosing the key.
 func TooManyRequests(c *echo.Context, wait time.Duration) error {
+	securitylog.Event(c, "rate_limit", "denied", "quota_exhausted", 0)
 	minutes := (wait + time.Minute - 1) / time.Minute
 	c.Response().Header().Set("Retry-After", strconv.FormatInt(int64(minutes)*60, 10))
 	c.Response().Header().Set("Cache-Control", "no-store")

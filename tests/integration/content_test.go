@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"bytes"
 	"net/http"
 	"net/url"
 	"strings"
@@ -11,7 +12,8 @@ import (
 
 func TestCommunitiesAndPosts(t *testing.T) {
 	pool := startDatabase(t)
-	send := testBrowser(t, pool)
+	var logs bytes.Buffer
+	send := browserFor(t, testHandlerWithLogs(t, pool, false, &logs))
 
 	author := signInUser(t, send, "writer")
 	reader := signInUser(t, send, "reader")
@@ -60,7 +62,9 @@ func TestCommunitiesAndPosts(t *testing.T) {
 
 	updated := url.Values{"title": {"Working with contexts"}, "body": {"Updated body"}}
 	expectResponse(t, send(http.MethodGet, location+"/edit", nil, author, false), http.StatusOK, "")
-	expectResponse(t, send(http.MethodGet, location+"/edit", nil, reader, false), http.StatusForbidden, "")
+	denied := send(http.MethodGet, location+"/edit", nil, reader, false)
+	expectResponse(t, denied, http.StatusForbidden, "")
+	expectEvent(t, logs.String(), denied, "authorization", "denied")
 	expectResponse(t, send(http.MethodPost, location+"/edit", updated, reader, false), http.StatusForbidden, "")
 	expectResponse(t, send(http.MethodPost, location+"/delete", nil, reader, false), http.StatusForbidden, "")
 	expectResponse(t, send(http.MethodPost, location+"/edit", updated, author, false), http.StatusSeeOther, location)

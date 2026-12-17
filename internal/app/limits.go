@@ -16,6 +16,8 @@ const (
 	handlerTimeout = 15 * time.Second
 )
 
+var errRequestDeadline = echo.NewHTTPError(http.StatusServiceUnavailable, "The request timed out. Try again shortly.")
+
 func requestDeadline(timeout time.Duration) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
@@ -24,7 +26,7 @@ func requestDeadline(timeout time.Duration) echo.MiddlewareFunc {
 			c.SetRequest(c.Request().WithContext(ctx))
 			err := next(c)
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
-				return echo.NewHTTPError(http.StatusServiceUnavailable, "The request timed out. Try again shortly.")
+				return errRequestDeadline
 			}
 			return err
 		}

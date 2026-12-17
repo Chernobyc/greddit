@@ -6,7 +6,7 @@ document.addEventListener("htmx:beforeRequest", (event) => {
 document.addEventListener("htmx:responseError", (event) => {
   const { elt, xhr } = event.detail;
   const form = elt.closest("form");
-  if (!form || (xhr.status !== 429 && xhr.status !== 503)) return;
+  if (!form || (xhr.status !== 429 && xhr.status < 500)) return;
 
   const notice = document.createElement("p");
   notice.className = "request-feedback small text-danger mb-0";

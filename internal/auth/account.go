@@ -93,20 +93,20 @@ func (s *Service) Delete(ctx context.Context, id int64, token, password string) 
 	})
 }
 
-func (s *Service) Recover(ctx context.Context, username, code, password string) (string, error) {
+func (s *Service) Recover(ctx context.Context, username, code, password string) (string, int64, error) {
 	if !validPassword(password) {
-		return "", errPasswordLength
+		return "", 0, errPasswordLength
 	}
 	digest := sessionHash(code)
 	if !users.ValidUsername(username) || digest == nil {
-		return "", errCredentials
+		return "", 0, errCredentials
 	}
 	user, err := s.queries.GetUserByUsername(ctx, username)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", errCredentials
+		return "", 0, errCredentials
 	}
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	replacement, replacementDigest := NewRecoveryCode()
 	err = s.transact(ctx, func(ctx context.Context, q *sqlc.Queries) error {
@@ -119,7 +119,10 @@ func (s *Service) Recover(ctx context.Context, username, code, password string) 
 		}
 		return replaceCredentials(ctx, q, user.ID, password, replacementDigest)
 	})
-	return replacement, err
+	if err != nil {
+		return "", 0, err
+	}
+	return replacement, user.ID, nil
 }
 
 func replaceCredentials(ctx context.Context, q *sqlc.Queries, id int64, password string, recoveryHash []byte) error {

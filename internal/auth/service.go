@@ -75,20 +75,20 @@ func (s *Service) Register(ctx context.Context, username, password string) (stri
 	return code, err
 }
 
-func (s *Service) Login(ctx context.Context, username, password, previousToken string) (string, time.Time, error) {
+func (s *Service) Login(ctx context.Context, username, password, previousToken string) (string, time.Time, int64, error) {
 	if !users.ValidUsername(username) || !validPassword(password) {
-		return "", time.Time{}, errCredentials
+		return "", time.Time{}, 0, errCredentials
 	}
 	user, err := s.queries.GetUserByUsername(ctx, username)
 	if errors.Is(err, pgx.ErrNoRows) {
 		_ = VerifyPassword(s.dummyHash, password)
-		return "", time.Time{}, errCredentials
+		return "", time.Time{}, 0, errCredentials
 	}
 	if err != nil {
-		return "", time.Time{}, err
+		return "", time.Time{}, 0, err
 	}
 	if !VerifyPassword(user.PasswordHash, password) {
-		return "", time.Time{}, errCredentials
+		return "", time.Time{}, 0, errCredentials
 	}
 	var token string
 	var expires time.Time
@@ -103,7 +103,10 @@ func (s *Service) Login(ctx context.Context, username, password, previousToken s
 		token, expires, err = createSession(ctx, q, user.ID, previousToken)
 		return err
 	})
-	return token, expires, err
+	if err != nil {
+		return "", time.Time{}, 0, err
+	}
+	return token, expires, user.ID, nil
 }
 
 func createSession(ctx context.Context, q *sqlc.Queries, userID int64, previousToken string) (string, time.Time, error) {

@@ -9,6 +9,7 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 
 	"github.com/Chernobyc/greddit/internal/abuse"
+	"github.com/Chernobyc/greddit/internal/securitylog"
 	"github.com/Chernobyc/greddit/internal/webhttp"
 	"github.com/Chernobyc/greddit/web/views/pages"
 )
@@ -60,9 +61,10 @@ func (h *Handler) LoadUser(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, err := h.service.SessionUser(c.Request().Context(), sessionToken(c))
 		if err != nil {
-			return echo.NewHTTPError(http.StatusInternalServerError, "Could not verify the session")
+			return err
 		}
 		c.Set(userContextKey, user)
+		securitylog.SetAccount(c, user.ID)
 		return next(c)
 	}
 }
@@ -78,6 +80,7 @@ func CurrentUser(c *echo.Context) User {
 func RequireUser(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		if CurrentUser(c).Username == "" {
+			securitylog.Event(c, "authorization", "denied", "session_required", 0)
 			if webhttp.IsHTMX(c) {
 				c.Response().Header().Set("HX-Redirect", "/login")
 				return c.NoContent(http.StatusOK)
@@ -103,6 +106,7 @@ func (h *Handler) register(c *echo.Context) error {
 	code, err := h.service.Register(r.Context(), form.Username, r.PostForm.Get("password"))
 	switch {
 	case err == nil:
+		securitylog.Event(c, "registration", "success", "", 0)
 		return showRecoveryCode(c, code)
 	case errors.Is(err, errUsernameFormat):
 		form.UsernameError = "Use 3 to 32 lowercase letters (a–z), digits, or underscores."
@@ -111,7 +115,7 @@ func (h *Handler) register(c *echo.Context) error {
 	case errors.Is(err, errPasswordLength):
 		form.PasswordError = "Use 15 to 128 characters."
 	default:
-		return echo.NewHTTPError(http.StatusInternalServerError, "Could not create the account")
+		return err
 	}
 	return webhttp.Render(c, http.StatusUnprocessableEntity, pages.Register(form))
 }
@@ -138,24 +142,28 @@ func (h *Handler) login(c *echo.Context) error {
 		return err
 	}
 	defer releaseWork()
-	token, expires, err := h.service.Login(r.Context(), form.Username, r.PostForm.Get("password"), sessionToken(c))
+	token, expires, accountID, err := h.service.Login(r.Context(), form.Username, r.PostForm.Get("password"), sessionToken(c))
 	failedCredentials = errors.Is(err, errCredentials)
 	if errors.Is(err, errCredentials) {
+		securitylog.Event(c, "login", "denied", "invalid_credentials", 0)
 		form.Error = "Incorrect username or password."
 		return webhttp.Render(c, http.StatusUnprocessableEntity, pages.Login(form))
 	}
 	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "Could not sign in")
+		securitylog.Event(c, "login", "error", "operation_failed", 0)
+		return err
 	}
 
+	securitylog.Event(c, "login", "success", "", accountID)
 	h.setSessionCookie(c, token, expires)
 	return c.Redirect(http.StatusSeeOther, "/")
 }
 
 func (h *Handler) logout(c *echo.Context) error {
 	if err := h.service.Logout(c.Request().Context(), sessionToken(c)); err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "Could not sign out")
+		return err
 	}
+	securitylog.Event(c, "logout", "success", "", 0)
 	c.SetCookie(h.newSessionCookie("", -1))
 	return c.Redirect(http.StatusSeeOther, "/")
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 
 	"github.com/Chernobyc/greddit/internal/auth"
+	"github.com/Chernobyc/greddit/internal/securitylog"
 	"github.com/Chernobyc/greddit/internal/webhttp"
 	"github.com/Chernobyc/greddit/web/views/pages"
 )
@@ -54,7 +55,7 @@ func (h *handler) create(c *echo.Context) error {
 	case errors.Is(err, errBody):
 		form.Error = bodyError
 	default:
-		return httpError(err)
+		return httpError(c, err)
 	}
 	return webhttp.Render(c, http.StatusUnprocessableEntity, pages.CommentEditor(user.Username, form))
 }
@@ -67,7 +68,7 @@ func (h *handler) edit(c *echo.Context) error {
 	user := auth.CurrentUser(c)
 	comment, err := h.comments.getForAuthor(c.Request().Context(), id, user.ID)
 	if err != nil {
-		return httpError(err)
+		return httpError(c, err)
 	}
 	return webhttp.Render(c, http.StatusOK, pages.CommentEditor(user.Username, pages.CommentForm{
 		ID: id, PostID: comment.PostID, Body: comment.Body,
@@ -86,14 +87,14 @@ func (h *handler) update(c *echo.Context) error {
 	if errors.Is(err, errBody) {
 		comment, lookupErr := h.comments.getForAuthor(r.Context(), id, user.ID)
 		if lookupErr != nil {
-			return httpError(lookupErr)
+			return httpError(c, lookupErr)
 		}
 		return webhttp.Render(c, http.StatusUnprocessableEntity, pages.CommentEditor(user.Username, pages.CommentForm{
 			ID: id, PostID: comment.PostID, Body: body, Error: bodyError,
 		}))
 	}
 	if err != nil {
-		return httpError(err)
+		return httpError(c, err)
 	}
 	return c.Redirect(http.StatusSeeOther, commentLocation(postID, id))
 }
@@ -105,7 +106,7 @@ func (h *handler) delete(c *echo.Context) error {
 	}
 	postID, err := h.comments.Delete(c.Request().Context(), id, auth.CurrentUser(c).ID)
 	if err != nil {
-		return httpError(err)
+		return httpError(c, err)
 	}
 	return c.Redirect(http.StatusSeeOther, "/posts/"+strconv.FormatInt(postID, 10)+"#comments")
 }
@@ -128,11 +129,12 @@ func routeID(c *echo.Context) (int64, error) {
 	return id, nil
 }
 
-func httpError(err error) error {
+func httpError(c *echo.Context, err error) error {
 	switch {
 	case errors.Is(err, errCommentNotFound), errors.Is(err, errPostNotFound):
 		return echo.ErrNotFound
 	case errors.Is(err, errNotAuthor):
+		securitylog.Event(c, "authorization", "denied", "author_required", 0)
 		return echo.ErrForbidden
 	default:
 		return err

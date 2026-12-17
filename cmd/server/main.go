@@ -30,7 +30,7 @@ func main() {
 func run(ctx context.Context, logger *slog.Logger) error {
 	cfg, err := config.Load()
 	if err != nil {
-		return err
+		return errors.New("invalid server environment configuration")
 	}
 
 	pool, err := openPool(ctx, cfg.DatabaseURL)
@@ -48,7 +48,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 
 	handler, err := app.NewHTTPHandler(pool, logger, cfg.SessionCookieSecure, cfg.TrustedProxies, cfg.CSRFSigningKey)
 	if err != nil {
-		return err
+		return errors.New("invalid HTTP security configuration")
 	}
 
 	server := newServer(cfg.HTTPAddr, handler)

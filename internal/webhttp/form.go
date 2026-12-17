@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
+
+	"github.com/Chernobyc/greddit/internal/securitylog"
 )
 
 // Form checks a POST form contract and verifies its CSRF token before the handler.
@@ -39,6 +41,7 @@ func CheckForm(c *echo.Context, fields ...string) error {
 	}
 	state, _ := r.Context().Value(csrfContextKey{}).(*formSession)
 	if !state.valid(values.Get(csrfField)) {
+		securitylog.Event(c, "csrf", "denied", "invalid_form_token", 0)
 		c.Response().Header().Set("Cache-Control", "no-store")
 		return echo.NewHTTPError(http.StatusForbidden, "Form verification failed. Reload the page and try again.")
 	}

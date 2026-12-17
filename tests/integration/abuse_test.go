@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -20,14 +21,19 @@ import (
 
 func TestAuthRateLimits(t *testing.T) {
 	pool := startDatabase(t)
-	send := testBrowser(t, pool)
+	var logs bytes.Buffer
+	send := browserFor(t, testHandlerWithLogs(t, pool, false, &logs))
 	signInUser(t, send, "existing")
 	for _, username := range []string{"existing", "unknown"} {
 		form := url.Values{"username": {username}, "password": {"invalid password phrase"}}
 		for range 5 {
-			expectResponse(t, send(http.MethodPost, "/login", form, nil, false), http.StatusUnprocessableEntity, "")
+			response := send(http.MethodPost, "/login", form, nil, false)
+			expectResponse(t, response, http.StatusUnprocessableEntity, "")
+			expectEvent(t, logs.String(), response, "login", "denied")
 		}
-		expectRetry(t, send(http.MethodPost, "/login", form, nil, false), "900")
+		limited := send(http.MethodPost, "/login", form, nil, false)
+		expectRetry(t, limited, "900")
+		expectEvent(t, logs.String(), limited, "rate_limit", "denied")
 		recoverForm := url.Values{"username": {username}, "code": {"invalid"}, "new_password": {"different password phrase"}}
 		for range 5 {
 			expectResponse(t, send(http.MethodPost, "/recover", recoverForm, nil, false), http.StatusUnprocessableEntity, "")

@@ -58,7 +58,7 @@ func (h *handler) vote(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusUnprocessableEntity, "Vote must be −1, 0, or 1")
 	}
 	if err != nil {
-		return httpError(err)
+		return httpError(c, err)
 	}
 	if webhttp.IsHTMX(c) {
 		return webhttp.Render(c, http.StatusOK, pages.VoteControl(postPath(id)+"/vote", vote.Score, vote.ViewerVote, true))
